@@ -12,11 +12,17 @@
 **Rationale:** CLI tool processes sequentially. No concurrency needed. Simpler code, easier testing.
 **Trade-offs:** Can't parallelize subreddit fetches, but rate limiting makes this moot.
 
-## 2026-02-16: Reddit .json API with browser User-Agent
+## 2026-02-16: Reddit .json API with browser User-Agent (SUPERSEDED)
 **Context:** Need to fetch Reddit posts without getting blocked.
 **Decision:** Use Reddit's public .json endpoint with a standard browser User-Agent string.
 **Rationale:** No OAuth needed, works from EC2 IPs (unlike n8n Cloud shared IPs).
-**Trade-offs:** Rate limited, but sufficient for daily batch runs.
+**Outcome:** Reddit now blocks ALL AWS datacenter IPs with 403. Superseded by HN Algolia below.
+
+## 2026-02-16: Pivot from Reddit to Hacker News Algolia API
+**Context:** Reddit blanket-blocks AWS IPs (403 on .json, RSS, old.reddit.com). Creating a Reddit app now requires Responsible Builder Policy approval, and the only dev path is Devvit (for Reddit-internal apps, not data harvesting). No viable Reddit access path.
+**Decision:** Replace Reddit harvester with Hacker News Algolia search API.
+**Rationale:** Free, public, no auth, no rate limit issues from EC2. Rich signal data (titles, story_text, points, comments, timestamps). HN community overlaps heavily with target startup/SaaS audience. Keyword-based search queries replace subreddit-based fetching.
+**Trade-offs:** Narrower community (HN is more tech-focused than Reddit's broader entrepreneur subs). Signal volume may be lower. Can add more sources later (ProductHunt, etc.).
 
 ## 2026-02-16: SQLite for storage
 **Context:** Need persistent storage for signals and ideas.

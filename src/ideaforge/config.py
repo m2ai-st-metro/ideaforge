@@ -1,4 +1,4 @@
-"""IdeaForge configuration: subreddits, keywords, weights, constants."""
+"""IdeaForge configuration: search queries, keywords, weights, constants."""
 
 from __future__ import annotations
 
@@ -26,28 +26,26 @@ def get_ultra_magnus_db_path() -> Path | None:
     return None
 
 
-# --- Reddit ---
-SUBREDDITS: list[str] = [
-    "SaaS",
-    "startups",
-    "Entrepreneur",
-    "smallbusiness",
-    "indiehackers",
-    "microsaas",
-    "nocode",
-    "automation",
-    "freelance",
-    "digital_marketing",
+# --- Hacker News ---
+# Each query is searched via HN Algolia API (search_by_date).
+# These target the same signal types as the old Reddit keywords but
+# are tuned for HN's search syntax (short phrases work best).
+HN_SEARCH_QUERIES: list[str] = [
+    "frustrated with",
+    "wish there was",
+    "looking for a tool",
+    "alternative to",
+    "what do you use for",
+    "switched from",
+    "too expensive",
+    "anyone built",
+    "need a better",
+    "how do you automate",
 ]
 
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/120.0.0.0 Safari/537.36"
-)
-
-REDDIT_FETCH_LIMIT = 50  # Posts per subreddit per run
-REDDIT_REQUEST_DELAY = 2.0  # Seconds between subreddit requests
+HN_TAGS = "story"  # Restrict to stories (not comments) by default
+HN_HITS_PER_QUERY = 30  # Results per search query
+HN_REQUEST_DELAY = 1.0  # Seconds between API calls (be polite)
 SELFTEXT_MAX_LENGTH = 500  # Truncate post body
 
 # --- Signal Classification ---
@@ -75,7 +73,7 @@ SIGNAL_KEYWORDS: dict[str, list[str]] = {
     ],
 }
 
-MIN_ENGAGEMENT_SCORE = 3  # Minimum Reddit score to keep a signal
+MIN_ENGAGEMENT_SCORE = 3  # Minimum points to keep a signal
 MIN_ENGAGEMENT_COMMENTS = 2  # Minimum comments to keep a signal
 
 # --- Synthesis ---

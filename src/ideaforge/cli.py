@@ -9,7 +9,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from ideaforge.config import SUBREDDITS, get_db_path
+from ideaforge.config import HN_SEARCH_QUERIES, get_db_path
 from ideaforge.db import (
     get_connection,
     get_pipeline_status,
@@ -19,7 +19,7 @@ from ideaforge.db import (
 )
 from ideaforge.harvester import harvest
 
-app = typer.Typer(name="ideaforge", help="Automated startup idea discovery from Reddit signals.")
+app = typer.Typer(name="ideaforge", help="Automated startup idea discovery from Hacker News signals.")
 console = Console()
 
 
@@ -42,23 +42,23 @@ def init() -> None:
 
 @app.command(name="harvest")
 def harvest_cmd(
-    subreddit: Optional[str] = typer.Option(None, "--subreddit", "-s", help="Single subreddit"),
+    query: Optional[str] = typer.Option(None, "--query", "-q", help="Single search query"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without saving"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
 ) -> None:
-    """Harvest signals from Reddit."""
+    """Harvest signals from Hacker News."""
     _setup_logging(verbose)
     db_path = get_db_path()
 
-    subs = [subreddit] if subreddit else SUBREDDITS
-    console.print(f"[bold]Harvesting from {len(subs)} subreddit(s)...[/bold]")
+    queries = [query] if query else HN_SEARCH_QUERIES
+    console.print(f"[bold]Harvesting from {len(queries)} HN search queries...[/bold]")
 
-    signals = harvest(subreddits=subs)
+    signals = harvest(queries=queries)
     console.print(f"Found [cyan]{len(signals)}[/cyan] signals")
 
     if dry_run:
         for sig in signals[:10]:
-            console.print(f"  [{sig.signal_type.value}] r/{sig.subreddit}: {sig.title[:80]}")
+            console.print(f"  [{sig.signal_type.value}] {sig.title[:80]}")
         if len(signals) > 10:
             console.print(f"  ... and {len(signals) - 10} more")
         console.print("[yellow]Dry run — nothing saved[/yellow]")
