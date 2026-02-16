@@ -1,0 +1,92 @@
+"""Pydantic models for IdeaForge data structures."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import Enum
+
+from pydantic import BaseModel, Field
+
+
+class SignalType(str, Enum):
+    PAIN_POINT = "pain_point"
+    WISH = "wish"
+    SOLUTION_REQUEST = "solution_request"
+    COMPLAINT = "complaint"
+
+
+class Signal(BaseModel):
+    """A Reddit post classified as a market signal."""
+
+    id: int | None = None
+    signal_id: str  # sig_{subreddit}_{post_id}
+    subreddit: str
+    post_id: str
+    title: str
+    selftext: str = ""
+    author: str = ""
+    url: str = ""
+    score: int = 0
+    num_comments: int = 0
+    created_utc: float = 0.0
+    signal_type: SignalType
+    matched_keywords: list[str] = Field(default_factory=list)
+    harvested_at: datetime | None = None
+    processed: bool = False
+    batch_id: str | None = None
+
+
+class IdeaStatus(str, Enum):
+    UNSCORED = "unscored"
+    SCORED = "scored"
+    EXPORTED = "exported"
+    DISMISSED = "dismissed"
+
+
+class Idea(BaseModel):
+    """A product idea synthesized from signals."""
+
+    id: int | None = None
+    title: str
+    description: str
+    problem_statement: str
+    target_audience: str
+    source_signals: list[str] = Field(default_factory=list)
+    source_subreddits: list[str] = Field(default_factory=list)
+    signal_count: int = 0
+    opportunity_score: float | None = None
+    problem_score: float | None = None
+    feasibility_score: float | None = None
+    why_now_score: float | None = None
+    competition_score: float | None = None
+    weighted_score: float | None = None
+    score_rationale: dict | None = None
+    status: IdeaStatus = IdeaStatus.UNSCORED
+    synthesized_at: datetime | None = None
+    scored_at: datetime | None = None
+    exported_at: datetime | None = None
+    ultra_magnus_id: int | None = None
+
+
+class ScoreDimensions(BaseModel):
+    """Score output from Claude for a single idea."""
+
+    opportunity: float = Field(ge=0, le=10)
+    problem: float = Field(ge=0, le=10)
+    feasibility: float = Field(ge=0, le=10)
+    why_now: float = Field(ge=0, le=10)
+    competition: float = Field(ge=0, le=10)
+    rationale: dict[str, str] = Field(default_factory=dict)
+
+
+class PipelineStatus(BaseModel):
+    """Summary of the current pipeline state."""
+
+    total_signals: int = 0
+    unprocessed_signals: int = 0
+    processed_signals: int = 0
+    total_ideas: int = 0
+    unscored_ideas: int = 0
+    scored_ideas: int = 0
+    exported_ideas: int = 0
+    top_ideas: list[Idea] = Field(default_factory=list)

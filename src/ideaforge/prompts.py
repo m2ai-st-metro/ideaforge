@@ -1,0 +1,114 @@
+"""Prompt templates for Claude synthesis and scoring."""
+
+from __future__ import annotations
+
+# --- Synthesis Prompts ---
+
+SYNTHESIS_SYSTEM = """You are an expert startup idea analyst. You identify product opportunities by analyzing community signals from Reddit.
+
+You will receive a batch of classified signals (pain points, wishes, solution requests, complaints) from various subreddits.
+
+Your job is to:
+1. Identify clusters of related signals pointing to the same underlying problem
+2. Synthesize each cluster into a concrete product idea
+3. Output structured JSON
+
+Rules:
+- Each idea must be grounded in at least 1 signal (more is better)
+- Focus on digital products a solo developer could build (SaaS, tools, templates, courses)
+- Be specific about the problem and target audience
+- If signals don't cluster well, it's OK to return fewer ideas or even 0
+- Output ONLY valid JSON, no markdown or explanation"""
+
+SYNTHESIS_USER = """Analyze these {signal_count} Reddit signals and synthesize product ideas.
+
+SIGNALS:
+{signals_text}
+
+Output a JSON array of ideas. Each idea should be:
+{{
+  "title": "Short product name",
+  "description": "One-sentence pitch",
+  "problem_statement": "2-3 sentence problem narrative",
+  "target_audience": "Who would buy this",
+  "source_signal_ids": ["sig_id_1", "sig_id_2"],
+  "source_subreddits": ["SubredditA", "SubredditB"]
+}}
+
+Return [] if no viable ideas emerge from these signals."""
+
+
+def format_synthesis_prompt(signals: list[dict]) -> str:
+    """Format signals into the synthesis user prompt."""
+    parts = []
+    for sig in signals:
+        parts.append(
+            f"[{sig['signal_type']}] r/{sig['subreddit']} (score:{sig['score']}, "
+            f"comments:{sig['num_comments']})\n"
+            f"  ID: {sig['signal_id']}\n"
+            f"  Title: {sig['title']}\n"
+            f"  Body: {sig['selftext'][:200]}"
+        )
+
+    signals_text = "\n\n".join(parts)
+    return SYNTHESIS_USER.format(
+        signal_count=len(signals),
+        signals_text=signals_text,
+    )
+
+
+# --- Scoring Prompts ---
+
+SCORING_SYSTEM = """You are an expert startup evaluator. You score product ideas on 5 dimensions, each from 0-10.
+
+Scoring criteria:
+1. **Opportunity** (0-10): Market size, revenue potential, willingness to pay
+2. **Problem** (0-10): Pain severity, frequency, current workaround quality
+3. **Feasibility** (0-10): Can a solo developer build an MVP in 2-4 weeks? Tech complexity, data availability
+4. **Why Now** (0-10): Timing — new regulations, tech shifts, market trends making this timely
+5. **Competition** (0-10): Competitive landscape favorability (10 = no competition, 0 = dominated by incumbents)
+
+Be calibrated:
+- 7+ is genuinely good
+- 5 is average
+- 3 or below means significant concerns
+- Don't be afraid to give low scores
+
+Output ONLY valid JSON, no markdown or explanation."""
+
+SCORING_USER = """Score this product idea:
+
+TITLE: {title}
+DESCRIPTION: {description}
+PROBLEM: {problem_statement}
+TARGET AUDIENCE: {target_audience}
+SIGNAL COUNT: {signal_count} Reddit signals support this idea
+SOURCE SUBREDDITS: {source_subreddits}
+
+Output JSON:
+{{
+  "opportunity": <0-10>,
+  "problem": <0-10>,
+  "feasibility": <0-10>,
+  "why_now": <0-10>,
+  "competition": <0-10>,
+  "rationale": {{
+    "opportunity": "1-2 sentence reasoning",
+    "problem": "1-2 sentence reasoning",
+    "feasibility": "1-2 sentence reasoning",
+    "why_now": "1-2 sentence reasoning",
+    "competition": "1-2 sentence reasoning"
+  }}
+}}"""
+
+
+def format_scoring_prompt(idea: dict) -> str:
+    """Format an idea into the scoring user prompt."""
+    return SCORING_USER.format(
+        title=idea["title"],
+        description=idea["description"],
+        problem_statement=idea["problem_statement"],
+        target_audience=idea["target_audience"],
+        signal_count=idea["signal_count"],
+        source_subreddits=", ".join(idea.get("source_subreddits", [])),
+    )

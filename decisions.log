@@ -1,0 +1,25 @@
+# IdeaForge - Decision Log
+
+## 2026-02-16: Migrate from n8n to Python CLI
+**Context:** IdeaForge was 5 n8n workflows. Reddit blocked n8n Cloud shared IPs, Notion nodes were fragile, webhook chaining was brittle.
+**Decision:** Rebuild as standalone Python CLI with SQLite.
+**Rationale:** Full control over HTTP requests (custom User-Agent), simpler debugging, better testability, career portfolio value.
+**Trade-offs:** More code to maintain vs. visual debugging in n8n.
+
+## 2026-02-16: httpx sync over async
+**Context:** Need HTTP client for Reddit API calls.
+**Decision:** Use httpx in synchronous mode.
+**Rationale:** CLI tool processes sequentially. No concurrency needed. Simpler code, easier testing.
+**Trade-offs:** Can't parallelize subreddit fetches, but rate limiting makes this moot.
+
+## 2026-02-16: Reddit .json API with browser User-Agent
+**Context:** Need to fetch Reddit posts without getting blocked.
+**Decision:** Use Reddit's public .json endpoint with a standard browser User-Agent string.
+**Rationale:** No OAuth needed, works from EC2 IPs (unlike n8n Cloud shared IPs).
+**Trade-offs:** Rate limited, but sufficient for daily batch runs.
+
+## 2026-02-16: SQLite for storage
+**Context:** Need persistent storage for signals and ideas.
+**Decision:** SQLite in data/ideaforge.db.
+**Rationale:** Zero config, single file, sufficient for batch CLI. No HIPAA requirements for this project.
+**Trade-offs:** No concurrent writes, but single-process CLI doesn't need them.
