@@ -89,3 +89,29 @@ SCORE_WEIGHTS: dict[str, float] = {
     "why_now": 0.15,
     "competition": 0.15,
 }
+
+# --- Classification ---
+ROUTE_THRESHOLDS: dict[str, float] = {
+    "product": 6.0,   # Products require most effort
+    "agent": 5.0,     # Agents are reusable, moderate bar
+    "tool": 4.5,      # Tools cheapest to build, lower bar
+}
+DISMISS_THRESHOLD = 4.5  # Below this, not worth building in any form
+
+CLASSIFY_KEYWORDS: dict[str, list[str]] = {
+    "tool": [
+        "automate", "convert", "sync", "extract", "validate", "transform",
+        "deploy", "pipeline", "workflow", "format", "api", "cli",
+        "script", "batch", "parse", "generate", "migrate",
+    ],
+    "agent": [
+        "decide", "analyze", "advise", "evaluate", "prioritize", "recommend",
+        "strategy", "tradeoff", "context", "judgment", "review", "assess",
+        "coach", "guide", "consult", "triage", "negotiate",
+    ],
+    "product": [
+        "learn", "understand", "set up", "implement", "get started",
+        "guide", "template", "framework", "blueprint", "course",
+        "dashboard", "marketplace", "platform", "saas", "app",
+    ],
+}

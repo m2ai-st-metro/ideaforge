@@ -1,14 +1,15 @@
 # IdeaForge
 
-Automated startup idea discovery from Reddit signals. Harvests community pain points, synthesizes product ideas with Claude, and scores them on 5 dimensions.
+Automated startup idea discovery from Hacker News signals. Harvests community pain points, synthesizes product ideas with Claude, scores them on 5 dimensions, and classifies them into artifact types using the JTBD framework.
 
 ## Pipeline
 
 ```
-ideaforge harvest     →  Reddit .json API  →  signals table
-ideaforge synthesize  →  Claude            →  ideas table
-ideaforge score       →  Claude            →  scored ideas
-ideaforge export <id> →  ultra-magnus caught_ideas.db
+ideaforge harvest     ->  HN Algolia API   ->  signals table
+ideaforge synthesize  ->  Claude           ->  ideas table
+ideaforge score       ->  Claude           ->  scored ideas
+ideaforge classify    ->  Claude + JTBD    ->  tool / agent / product / dismiss
+ideaforge export <id> ->  ultra-magnus caught_ideas.db
 ```
 
 ## Setup
@@ -28,19 +29,32 @@ cp .env.example .env
 # Initialize database
 ideaforge init
 
-# Full pipeline (harvest + synthesize + score)
+# Full pipeline (harvest + synthesize + score + classify)
 ideaforge run
 
 # Individual steps
-ideaforge harvest                # Scrape Reddit signals
-ideaforge harvest --subreddit SaaS  # Single subreddit
-ideaforge harvest --dry-run      # Preview without saving
-ideaforge synthesize             # Generate ideas from signals
-ideaforge score                  # Score all unscored ideas
-ideaforge score --id 3           # Score specific idea
-ideaforge status                 # Pipeline summary
-ideaforge export 1               # Push idea to ultra-magnus
+ideaforge harvest                  # Harvest HN signals
+ideaforge harvest --query "wish there was"  # Single search query
+ideaforge harvest --dry-run        # Preview without saving
+ideaforge synthesize               # Generate ideas from signals
+ideaforge score                    # Score all unscored ideas
+ideaforge score --id 3             # Score specific idea
+ideaforge classify                 # Classify scored ideas
+ideaforge classify --id 5          # Classify specific idea
+ideaforge classify --force         # Re-classify already-classified ideas
+ideaforge status                   # Pipeline summary + classification breakdown
+ideaforge export 1                 # Export idea to ultra-magnus
+ideaforge export --all             # Export all classified ideas
 ```
+
+## Artifact Types (JTBD Classification)
+
+| Type | Description | Score Threshold |
+|------|-------------|-----------------|
+| **tool** | Deterministic utility (MCP server, CLI) | >= 4.5 |
+| **agent** | AI persona with judgment capabilities | >= 5.0 |
+| **product** | Digital product (SaaS, template, course) | >= 6.0 |
+| **dismiss** | Not worth building in any form | below 4.5 |
 
 ## Scoring Dimensions
 
@@ -67,7 +81,7 @@ pytest tests/ -v
 ## Architecture
 
 - **Python 3.11+** with Typer CLI, Pydantic v2, Rich output
-- **httpx** for Reddit API (sync, browser User-Agent)
-- **Anthropic SDK** for Claude synthesis/scoring
+- **httpx** for HN Algolia API (sync)
+- **Anthropic SDK** for Claude synthesis, scoring, and classification
 - **SQLite** for signal and idea storage
 - Feeds into **ultra-magnus** for the idea-to-project pipeline

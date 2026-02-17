@@ -112,3 +112,81 @@ def format_scoring_prompt(idea: dict) -> str:
         signal_count=idea["signal_count"],
         source_subreddits=", ".join(idea.get("source_subreddits", [])),
     )
+
+
+# --- Classification Prompts ---
+
+CLASSIFY_SYSTEM = """You are a strategic technology advisor applying Clayton Christensen's \
+jobs-to-be-done framework. You classify product ideas into the artifact type that best \
+solves the underlying problem.
+
+Three artifact types:
+1. TOOL — Deterministic utility (MCP server, CLI, script). The user knows WHAT they want \
+done; the problem is reliable execution. "Code where determinism is needed."
+2. AGENT — AI persona with judgment. The user faces AMBIGUOUS situations requiring \
+contextual reasoning. "Agents where judgment is needed."
+3. PRODUCT — Digital product (SaaS, template, course, marketplace). The user needs a \
+PACKAGED solution or knowledge transfer at scale.
+
+Classification rules:
+- Analyze the PROBLEM, not the solution. What job is the struggling user hiring this for?
+- Name a specific struggling user (role + situation). If you cannot, classify as DISMISS.
+- Ideas below the quality bar should be classified as DISMISS with explanation.
+- Feasibility > 7 + specific execution problem = likely TOOL
+- Problem requires reasoning about tradeoffs = likely AGENT
+- Broad audience + knowledge/template gap = likely PRODUCT
+
+Output ONLY valid JSON."""
+
+CLASSIFY_USER = """Classify this scored idea:
+
+TITLE: {title}
+DESCRIPTION: {description}
+PROBLEM: {problem_statement}
+TARGET AUDIENCE: {target_audience}
+
+SCORES (0-10):
+  Opportunity: {opportunity_score}
+  Problem: {problem_score}
+  Feasibility: {feasibility_score}
+  Why Now: {why_now_score}
+  Competition: {competition_score}
+  Weighted: {weighted_score}
+
+SCORE RATIONALE:
+{score_rationale_text}
+
+SIGNAL COUNT: {signal_count}
+
+Output JSON:
+{{
+  "artifact_type": "tool" | "agent" | "product" | "dismiss",
+  "confidence": <0.0-1.0>,
+  "rationale": "2-3 sentences explaining why this type",
+  "struggling_user": "Name a specific person/role struggling with this problem today"
+}}"""
+
+
+def format_classify_prompt(idea_dict: dict) -> str:
+    """Format an idea into the classification user prompt."""
+    # Build rationale text from score_rationale dict
+    rationale = idea_dict.get("score_rationale") or {}
+    rationale_lines = []
+    for dim, text in rationale.items():
+        rationale_lines.append(f"  {dim}: {text}")
+    score_rationale_text = "\n".join(rationale_lines) if rationale_lines else "  (none)"
+
+    return CLASSIFY_USER.format(
+        title=idea_dict["title"],
+        description=idea_dict["description"],
+        problem_statement=idea_dict["problem_statement"],
+        target_audience=idea_dict["target_audience"],
+        opportunity_score=idea_dict.get("opportunity_score", 0),
+        problem_score=idea_dict.get("problem_score", 0),
+        feasibility_score=idea_dict.get("feasibility_score", 0),
+        why_now_score=idea_dict.get("why_now_score", 0),
+        competition_score=idea_dict.get("competition_score", 0),
+        weighted_score=idea_dict.get("weighted_score", 0),
+        score_rationale_text=score_rationale_text,
+        signal_count=idea_dict.get("signal_count", 0),
+    )

@@ -7,7 +7,7 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ideaforge.models import Idea, IdeaStatus, PipelineStatus, Signal, SignalType
+from ideaforge.models import ArtifactType, Idea, IdeaStatus, PipelineStatus, Signal, SignalType
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS signals (
@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS ideas (
     competition_score REAL,
     weighted_score REAL,
     score_rationale TEXT,
+    artifact_type TEXT,
+    route_rationale TEXT,
+    route_confidence REAL,
+    struggling_user TEXT,
+    classified_at TIMESTAMP,
     status TEXT DEFAULT 'unscored',
     synthesized_at TIMESTAMP,
     scored_at TIMESTAMP,
@@ -75,8 +80,25 @@ def init_db(db_path: Path) -> None:
     try:
         conn.executescript(SCHEMA_SQL)
         conn.commit()
+        migrate_add_classification(conn)
     finally:
         conn.close()
+
+
+def migrate_add_classification(conn: sqlite3.Connection) -> None:
+    """Add classification columns to existing ideas table."""
+    for col, dtype in [
+        ("artifact_type", "TEXT"),
+        ("route_rationale", "TEXT"),
+        ("route_confidence", "REAL"),
+        ("struggling_user", "TEXT"),
+        ("classified_at", "TIMESTAMP"),
+    ]:
+        try:
+            conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {dtype}")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+    conn.commit()
 
 
 # --- Signal CRUD ---
@@ -259,6 +281,7 @@ def update_idea_exported(
 def _row_to_idea(row: sqlite3.Row) -> Idea:
     """Convert a database row to an Idea model."""
     rationale = row["score_rationale"]
+    artifact_raw = row["artifact_type"]
     return Idea(
         id=row["id"],
         title=row["title"],
@@ -275,12 +298,73 @@ def _row_to_idea(row: sqlite3.Row) -> Idea:
         competition_score=row["competition_score"],
         weighted_score=row["weighted_score"],
         score_rationale=json.loads(rationale) if rationale else None,
+        artifact_type=ArtifactType(artifact_raw) if artifact_raw else None,
+        route_rationale=row["route_rationale"],
+        route_confidence=row["route_confidence"],
+        struggling_user=row["struggling_user"],
+        classified_at=row["classified_at"],
         status=IdeaStatus(row["status"]),
         synthesized_at=row["synthesized_at"],
         scored_at=row["scored_at"],
         exported_at=row["exported_at"],
         ultra_magnus_id=row["ultra_magnus_id"],
     )
+
+
+# --- Classification CRUD ---
+
+def get_scored_unclassified_ideas(conn: sqlite3.Connection) -> list[Idea]:
+    """Get ideas with status='scored' (ready for classification)."""
+    rows = conn.execute(
+        "SELECT * FROM ideas WHERE status = ? ORDER BY weighted_score DESC",
+        (IdeaStatus.SCORED.value,),
+    ).fetchall()
+    return [_row_to_idea(row) for row in rows]
+
+
+def update_idea_classification(
+    conn: sqlite3.Connection,
+    idea_id: int,
+    artifact_type: ArtifactType,
+    rationale: str,
+    confidence: float,
+    struggling_user: str = "",
+) -> None:
+    """Update an idea with classification results."""
+    status = IdeaStatus.DISMISSED if artifact_type == ArtifactType.DISMISS else IdeaStatus.CLASSIFIED
+    conn.execute(
+        """UPDATE ideas SET
+            artifact_type = ?, route_rationale = ?, route_confidence = ?,
+            struggling_user = ?, classified_at = ?, status = ?
+        WHERE id = ?""",
+        (
+            artifact_type.value,
+            rationale,
+            confidence,
+            struggling_user,
+            datetime.now(timezone.utc).isoformat(),
+            status.value,
+            idea_id,
+        ),
+    )
+    conn.commit()
+
+
+def get_classified_ideas(
+    conn: sqlite3.Connection, artifact_type: ArtifactType | None = None
+) -> list[Idea]:
+    """Get classified ideas, optionally filtered by artifact type."""
+    if artifact_type is not None:
+        rows = conn.execute(
+            "SELECT * FROM ideas WHERE status = ? AND artifact_type = ? ORDER BY weighted_score DESC",
+            (IdeaStatus.CLASSIFIED.value, artifact_type.value),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT * FROM ideas WHERE status = ? ORDER BY weighted_score DESC",
+            (IdeaStatus.CLASSIFIED.value,),
+        ).fetchall()
+    return [_row_to_idea(row) for row in rows]
 
 
 # --- Pipeline Status ---
@@ -298,9 +382,21 @@ def get_pipeline_status(conn: sqlite3.Connection) -> PipelineStatus:
     scored = conn.execute(
         "SELECT COUNT(*) FROM ideas WHERE status = ?", (IdeaStatus.SCORED.value,)
     ).fetchone()[0]
+    classified = conn.execute(
+        "SELECT COUNT(*) FROM ideas WHERE status = ?", (IdeaStatus.CLASSIFIED.value,)
+    ).fetchone()[0]
+    dismissed = conn.execute(
+        "SELECT COUNT(*) FROM ideas WHERE status = ?", (IdeaStatus.DISMISSED.value,)
+    ).fetchone()[0]
     exported = conn.execute(
         "SELECT COUNT(*) FROM ideas WHERE status = ?", (IdeaStatus.EXPORTED.value,)
     ).fetchone()[0]
+
+    # Count by artifact type for classified ideas
+    type_rows = conn.execute(
+        "SELECT artifact_type, COUNT(*) FROM ideas WHERE artifact_type IS NOT NULL GROUP BY artifact_type"
+    ).fetchall()
+    classified_by_type = {row[0]: row[1] for row in type_rows}
 
     top_rows = conn.execute(
         """SELECT * FROM ideas WHERE weighted_score IS NOT NULL
@@ -315,6 +411,9 @@ def get_pipeline_status(conn: sqlite3.Connection) -> PipelineStatus:
         total_ideas=total_ideas,
         unscored_ideas=unscored,
         scored_ideas=scored,
+        classified_ideas=classified,
+        dismissed_ideas=dismissed,
         exported_ideas=exported,
+        classified_by_type=classified_by_type,
         top_ideas=top_ideas,
     )

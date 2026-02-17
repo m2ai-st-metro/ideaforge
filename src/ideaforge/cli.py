@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import time
+from datetime import datetime, timezone
 from typing import Optional
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from ideaforge.config import HN_SEARCH_QUERIES, get_db_path
+from ideaforge.config import DATA_DIR, HN_SEARCH_QUERIES, get_db_path
 from ideaforge.db import (
     get_connection,
     get_pipeline_status,
     get_unscored_ideas,
     init_db,
     insert_signals,
+    migrate_add_classification,
 )
 from ideaforge.harvester import harvest
 
@@ -30,6 +34,18 @@ def _setup_logging(verbose: bool = False) -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+
+
+def _log_run(**step_counts: int | float) -> None:
+    """Append a JSON line to data/runs.log with pipeline run metadata."""
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = DATA_DIR / "runs.log"
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        **step_counts,
+    }
+    with open(log_path, "a") as f:
+        f.write(json.dumps(entry) + "\n")
 
 
 @app.command()
@@ -95,6 +111,31 @@ def synthesize(
 
 
 @app.command()
+def classify(
+    idea_id: Optional[int] = typer.Option(None, "--id", help="Classify a specific idea"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview without saving"),
+    force: bool = typer.Option(False, "--force", help="Re-classify already-classified ideas"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
+) -> None:
+    """Classify scored ideas into artifact types (tool/agent/product/dismiss)."""
+    _setup_logging(verbose)
+    from ideaforge.classifier import run_classification
+
+    db_path = get_db_path()
+    conn = get_connection(db_path)
+    try:
+        migrate_add_classification(conn)
+        count = run_classification(conn, idea_id=idea_id, dry_run=dry_run, force=force)
+        if dry_run:
+            console.print(f"[yellow]Dry run — would classify {count} ideas[/yellow]")
+        else:
+            action = "Re-classified" if force else "Classified"
+            console.print(f"[green]{action} {count} ideas[/green]")
+    finally:
+        conn.close()
+
+
+@app.command()
 def score(
     idea_id: Optional[int] = typer.Option(None, "--id", help="Score a specific idea"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without saving"),
@@ -121,35 +162,56 @@ def run(
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview all steps without saving"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
 ) -> None:
-    """Run full pipeline: harvest + synthesize + score."""
+    """Run full pipeline: harvest + synthesize + score + classify."""
     _setup_logging(verbose)
+    from ideaforge.classifier import run_classification
     from ideaforge.scorer import run_scoring
     from ideaforge.synthesizer import run_synthesis
 
     db_path = get_db_path()
+    start_time = time.monotonic()
+    inserted = 0
 
     # Step 1: Harvest
-    console.print("[bold]Step 1/3: Harvesting signals...[/bold]")
+    console.print("[bold]Step 1/4: Harvesting signals...[/bold]")
     signals = harvest()
     console.print(f"  Found {len(signals)} signals")
 
     conn = get_connection(db_path)
     try:
+        migrate_add_classification(conn)
+
         if not dry_run:
             inserted = insert_signals(conn, signals)
             console.print(f"  Inserted {inserted} new signals")
 
         # Step 2: Synthesize
-        console.print("[bold]Step 2/3: Synthesizing ideas...[/bold]")
+        console.print("[bold]Step 2/4: Synthesizing ideas...[/bold]")
         idea_count = run_synthesis(conn, dry_run=dry_run)
         console.print(f"  Created {idea_count} new ideas")
 
         # Step 3: Score
-        console.print("[bold]Step 3/3: Scoring ideas...[/bold]")
+        console.print("[bold]Step 3/4: Scoring ideas...[/bold]")
         scored_count = run_scoring(conn, dry_run=dry_run)
         console.print(f"  Scored {scored_count} ideas")
 
+        # Step 4: Classify
+        console.print("[bold]Step 4/4: Classifying ideas...[/bold]")
+        classified_count = run_classification(conn, dry_run=dry_run)
+        console.print(f"  Classified {classified_count} ideas")
+
         console.print("[green bold]Pipeline complete![/green bold]")
+
+        # Log run metadata
+        if not dry_run:
+            _log_run(
+                duration=time.monotonic() - start_time,
+                signals_found=len(signals),
+                signals_inserted=inserted,
+                ideas_synthesized=idea_count,
+                ideas_scored=scored_count,
+                ideas_classified=classified_count,
+            )
     finally:
         conn.close()
 
@@ -176,8 +238,19 @@ def status(
     table.add_row("Total Ideas", str(ps.total_ideas))
     table.add_row("  Unscored", str(ps.unscored_ideas))
     table.add_row("  Scored", str(ps.scored_ideas))
+    table.add_row("  Classified", str(ps.classified_ideas))
+    table.add_row("  Dismissed", str(ps.dismissed_ideas))
     table.add_row("  Exported", str(ps.exported_ideas))
     console.print(table)
+
+    if ps.classified_by_type:
+        console.print()
+        type_table = Table(title="Classification Breakdown")
+        type_table.add_column("Artifact Type", style="cyan")
+        type_table.add_column("Count", justify="right")
+        for atype, count in sorted(ps.classified_by_type.items()):
+            type_table.add_row(atype.upper(), str(count))
+        console.print(type_table)
 
     if ps.top_ideas:
         console.print()
@@ -185,6 +258,7 @@ def status(
         ideas_table.add_column("#", justify="right", style="dim")
         ideas_table.add_column("Title")
         ideas_table.add_column("Score", justify="right", style="green")
+        ideas_table.add_column("Type", style="magenta")
         ideas_table.add_column("Signals", justify="right")
         ideas_table.add_column("Status")
 
@@ -193,6 +267,7 @@ def status(
                 str(idea.id),
                 idea.title[:50],
                 f"{idea.weighted_score:.1f}" if idea.weighted_score else "-",
+                idea.artifact_type.value if idea.artifact_type else "-",
                 str(idea.signal_count),
                 idea.status.value,
             )
@@ -201,18 +276,39 @@ def status(
 
 @app.command()
 def export(
-    idea_id: int = typer.Argument(..., help="ID of the idea to export"),
+    idea_id: Optional[int] = typer.Argument(None, help="ID of the idea to export"),
+    all_ideas: bool = typer.Option(False, "--all", help="Export all classified ideas"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
 ) -> None:
-    """Export an idea to ultra-magnus caught_ideas.db."""
+    """Export idea(s) to ultra-magnus caught_ideas.db."""
     _setup_logging(verbose)
+    from ideaforge.db import get_classified_ideas
     from ideaforge.exporter import export_idea
+
+    if not idea_id and not all_ideas:
+        console.print("[red]Provide an idea ID or use --all[/red]")
+        raise typer.Exit(1)
 
     db_path = get_db_path()
     conn = get_connection(db_path)
     try:
-        export_idea(conn, idea_id)
-        console.print(f"[green]Idea #{idea_id} exported to ultra-magnus[/green]")
+        if all_ideas:
+            ideas = get_classified_ideas(conn)
+            if not ideas:
+                console.print("[yellow]No classified ideas to export[/yellow]")
+                return
+            exported = 0
+            for idea in ideas:
+                try:
+                    um_id = export_idea(conn, idea.id)  # type: ignore[arg-type]
+                    console.print(f"  [green]#{idea.id} {idea.title[:40]} → UM #{um_id}[/green]")
+                    exported += 1
+                except ValueError as e:
+                    console.print(f"  [dim]#{idea.id} skipped: {e}[/dim]")
+            console.print(f"[green bold]Exported {exported}/{len(ideas)} ideas to ultra-magnus[/green bold]")
+        else:
+            export_idea(conn, idea_id)  # type: ignore[arg-type]
+            console.print(f"[green]Idea #{idea_id} exported to ultra-magnus[/green]")
     finally:
         conn.close()
 

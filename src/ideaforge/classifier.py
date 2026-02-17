@@ -1,0 +1,186 @@
+"""Idea classifier using Claude for JTBD-based artifact type routing."""
+
+from __future__ import annotations
+
+import logging
+import sqlite3
+
+from ideaforge.claude_client import ClaudeClient
+from ideaforge.config import DISMISS_THRESHOLD, ROUTE_THRESHOLDS
+from ideaforge.db import (
+    get_idea_by_id,
+    get_scored_unclassified_ideas,
+    update_idea_classification,
+)
+from ideaforge.models import ArtifactType, Idea, IdeaStatus, RouteResult
+from ideaforge.prompts import CLASSIFY_SYSTEM, format_classify_prompt
+
+logger = logging.getLogger(__name__)
+
+
+def classify_idea(client: ClaudeClient, idea: Idea) -> RouteResult | None:
+    """Classify a single scored idea via Claude.
+
+    Returns RouteResult on success, None on failure.
+    """
+    idea_dict = {
+        "title": idea.title,
+        "description": idea.description,
+        "problem_statement": idea.problem_statement,
+        "target_audience": idea.target_audience,
+        "opportunity_score": idea.opportunity_score,
+        "problem_score": idea.problem_score,
+        "feasibility_score": idea.feasibility_score,
+        "why_now_score": idea.why_now_score,
+        "competition_score": idea.competition_score,
+        "weighted_score": idea.weighted_score,
+        "score_rationale": idea.score_rationale,
+        "signal_count": idea.signal_count,
+    }
+    user_prompt = format_classify_prompt(idea_dict)
+
+    try:
+        result = client.generate_json(CLASSIFY_SYSTEM, user_prompt)
+    except ValueError as e:
+        logger.error("Classification failed for idea '%s': %s", idea.title, e)
+        return None
+
+    if not isinstance(result, dict):
+        logger.warning("Expected dict from Claude classification, got %s", type(result).__name__)
+        return None
+
+    try:
+        route = RouteResult(
+            artifact_type=ArtifactType(result["artifact_type"]),
+            confidence=float(result.get("confidence", 0)),
+            rationale=result.get("rationale", ""),
+            struggling_user=result.get("struggling_user", ""),
+        )
+    except (ValueError, KeyError, TypeError) as e:
+        logger.error("Failed to parse classification for '%s': %s", idea.title, e)
+        return None
+
+    # Apply threshold guardrails AFTER Claude's classification
+    route = _apply_thresholds(route, idea.weighted_score or 0.0)
+    return route
+
+
+def _apply_thresholds(route: RouteResult, weighted_score: float) -> RouteResult:
+    """Force dismiss if score is below thresholds, regardless of Claude's opinion."""
+    # Below absolute minimum — dismiss everything
+    if weighted_score < DISMISS_THRESHOLD:
+        if route.artifact_type != ArtifactType.DISMISS:
+            return RouteResult(
+                artifact_type=ArtifactType.DISMISS,
+                confidence=route.confidence,
+                rationale=(
+                    f"Score {weighted_score:.1f} below minimum threshold "
+                    f"{DISMISS_THRESHOLD}. Original: {route.rationale}"
+                ),
+                struggling_user=route.struggling_user,
+            )
+        return route
+
+    # Check type-specific threshold
+    if route.artifact_type != ArtifactType.DISMISS:
+        type_threshold = ROUTE_THRESHOLDS.get(route.artifact_type.value)
+        if type_threshold is not None and weighted_score < type_threshold:
+            return RouteResult(
+                artifact_type=ArtifactType.DISMISS,
+                confidence=route.confidence,
+                rationale=(
+                    f"Score {weighted_score:.1f} below {route.artifact_type.value} threshold "
+                    f"{type_threshold}. Original: {route.rationale}"
+                ),
+                struggling_user=route.struggling_user,
+            )
+
+    return route
+
+
+def _get_classifiable_ideas(conn: sqlite3.Connection) -> list[Idea]:
+    """Get all ideas that can be (re-)classified: scored, classified, dismissed, or exported."""
+    from ideaforge.db import _row_to_idea
+
+    rows = conn.execute(
+        "SELECT * FROM ideas WHERE status IN (?, ?, ?, ?) ORDER BY weighted_score DESC",
+        (
+            IdeaStatus.SCORED.value,
+            IdeaStatus.CLASSIFIED.value,
+            IdeaStatus.DISMISSED.value,
+            IdeaStatus.EXPORTED.value,
+        ),
+    ).fetchall()
+    return [_row_to_idea(row) for row in rows]
+
+
+def run_classification(
+    conn: sqlite3.Connection,
+    client: ClaudeClient | None = None,
+    idea_id: int | None = None,
+    dry_run: bool = False,
+    force: bool = False,
+) -> int:
+    """Classify scored but unclassified ideas.
+
+    Args:
+        conn: Database connection.
+        client: Optional ClaudeClient (created if not provided).
+        idea_id: If set, classify only this idea.
+        dry_run: If True, count ideas to classify but don't call Claude.
+        force: If True, re-classify already-classified ideas.
+
+    Returns:
+        Number of ideas classified.
+    """
+    if idea_id is not None:
+        idea = get_idea_by_id(conn, idea_id)
+        if idea is None:
+            logger.error("Idea #%d not found", idea_id)
+            return 0
+        if not force and idea.status not in (IdeaStatus.SCORED,):
+            logger.error(
+                "Idea #%d has status '%s' — use --force to re-classify",
+                idea_id, idea.status.value,
+            )
+            return 0
+        ideas = [idea]
+    elif force:
+        ideas = _get_classifiable_ideas(conn)
+    else:
+        ideas = get_scored_unclassified_ideas(conn)
+
+    if not ideas:
+        logger.info("No ideas to classify")
+        return 0
+
+    if dry_run:
+        return len(ideas)
+
+    if client is None:
+        client = ClaudeClient()
+
+    classified = 0
+    for idea in ideas:
+        logger.info("Classifying idea #%d: %s", idea.id, idea.title)
+        route = classify_idea(client, idea)
+        if route is None:
+            continue
+
+        update_idea_classification(
+            conn,
+            idea.id,  # type: ignore[arg-type]
+            artifact_type=route.artifact_type,
+            rationale=route.rationale,
+            confidence=route.confidence,
+            struggling_user=route.struggling_user,
+        )
+        classified += 1
+        logger.info(
+            "  → %s (confidence: %.0f%%) — %s",
+            route.artifact_type.value.upper(),
+            route.confidence * 100,
+            route.struggling_user,
+        )
+
+    return classified

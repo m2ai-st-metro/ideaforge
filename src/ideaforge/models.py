@@ -36,9 +36,17 @@ class Signal(BaseModel):
     batch_id: str | None = None
 
 
+class ArtifactType(str, Enum):
+    TOOL = "tool"         # MCP server / deterministic utility
+    AGENT = "agent"       # AI persona with judgment capabilities
+    PRODUCT = "product"   # Digital product (Gumroad)
+    DISMISS = "dismiss"   # Not worth building in any form
+
+
 class IdeaStatus(str, Enum):
     UNSCORED = "unscored"
     SCORED = "scored"
+    CLASSIFIED = "classified"
     EXPORTED = "exported"
     DISMISSED = "dismissed"
 
@@ -61,11 +69,25 @@ class Idea(BaseModel):
     competition_score: float | None = None
     weighted_score: float | None = None
     score_rationale: dict | None = None
+    artifact_type: ArtifactType | None = None
+    route_rationale: str | None = None
+    route_confidence: float | None = None
+    struggling_user: str | None = None
+    classified_at: datetime | None = None
     status: IdeaStatus = IdeaStatus.UNSCORED
     synthesized_at: datetime | None = None
     scored_at: datetime | None = None
     exported_at: datetime | None = None
     ultra_magnus_id: int | None = None
+
+
+class RouteResult(BaseModel):
+    """Classification output from Claude."""
+
+    artifact_type: ArtifactType
+    confidence: float = Field(ge=0.0, le=1.0)
+    rationale: str
+    struggling_user: str
 
 
 class ScoreDimensions(BaseModel):
@@ -88,5 +110,8 @@ class PipelineStatus(BaseModel):
     total_ideas: int = 0
     unscored_ideas: int = 0
     scored_ideas: int = 0
+    classified_ideas: int = 0
+    dismissed_ideas: int = 0
     exported_ideas: int = 0
+    classified_by_type: dict[str, int] = Field(default_factory=dict)
     top_ideas: list[Idea] = Field(default_factory=list)
