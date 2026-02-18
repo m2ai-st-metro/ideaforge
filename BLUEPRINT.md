@@ -110,8 +110,11 @@ _Priority: low. Operational maturity for reliable daily runs._
 - [ ] Structured JSON logging (CloudWatch-compatible format)
 - [ ] Pipeline metrics — run history, step durations, error rates, source breakdown
 - [ ] `ideaforge health` command — writes status file for monitoring
-- [ ] Cron reliability — wrapper script with error capture, lock file to prevent overlapping runs
+- [x] Cron reliability — wrapper script with error capture, lock file to prevent overlapping runs
 - [ ] Alert on pipeline failure (email or Slack webhook)
 - [ ] Database backup strategy — periodic copy of ideaforge.db
 - [ ] Tests for health check, logging format
+- [x] HTML report generation script (scripts/generate_report.py)
+- [x] Cron schedule (daily 6 AM UTC) with logrotate (weekly, 12 weeks)
+- [x] rclone upload to Google Drive (report.html + dated archive)
 - [ ] Verify: daily cron runs reliably, failures are detected

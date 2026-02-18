@@ -54,3 +54,16 @@ Schema managed in `db.py` with `init_db()` and `migrate_add_classification()`.
 - **tool**: >= 4.5 (cheapest to build)
 - **agent**: >= 5.0 (reusable, moderate bar)
 - **product**: >= 6.0 (most effort required)
+
+## Cron Automation
+- **Schedule**: Daily at 6 AM UTC (`cron/ideaforge`)
+- **Wrapper**: `run-pipeline.sh` — sources ~/.env.shared, runs full pipeline, generates report, uploads to Google Drive
+- **Lock file**: `/tmp/ideaforge-pipeline.lock` prevents overlapping runs
+- **Log rotation**: Weekly, 12 weeks kept (`cron/logrotate-ideaforge`)
+- **Report**: `scripts/generate_report.py` generates `data/report.html` (dark theme, self-contained)
+- **Dry run**: `./run-pipeline.sh --dry-run` skips API calls and upload
+- **Install**: See cron/ directory for install commands
+
+## Sky-Lynx Integration
+Sky-Lynx reads this project's SQLite DB directly via `ideaforge_reader.py` (no Python import).
+It pulls signal type breakdown, idea classifications, score averages, and top ideas for weekly analysis.

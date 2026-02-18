@@ -36,6 +36,12 @@
 **Rationale:** JTBD framework — different problems need different artifact forms. "Agents where judgment is needed, code where determinism is needed." Minimum score thresholds prevent building low-quality ideas.
 **Trade-offs:** Extra Claude API call per idea (~$0.01/idea). Classification accuracy depends on prompt quality. Can extract into standalone director later when needed.
 
+## 2026-02-18: Cron at 6 AM UTC, Sky-Lynx reads DB directly, standalone report script
+**Context:** IdeaForge had no scheduling and its data was invisible to Sky-Lynx's weekly analysis.
+**Decision:** (1) Daily cron at 6 AM UTC (avoids snow-town 2 AM, idea-catcher 2 AM). (2) Sky-Lynx reads IdeaForge SQLite directly via ideaforge_reader.py (no Python import dependency). (3) HTML report as standalone script (scripts/generate_report.py), not a CLI command. (4) rclone uploads report.html + dated archive to Google Drive.
+**Rationale:** Direct DB reads are cleaner than sys.path imports — no coupling to IdeaForge's Python code. Standalone script keeps report generation separate from the pipeline CLI. 6 AM gives enough time gap after other cron jobs.
+**Trade-offs:** Sky-Lynx must track IdeaForge schema changes manually. Report script duplicates some db.py logic (HTML generation), but keeps it self-contained.
+
 ## 2026-02-17: Align IdeaForge ↔ ultra-magnus schemas for classification data
 **Context:** IdeaForge classification data (artifact_type, confidence, rationale, struggling_user) was being stuffed into UM's source_context string — unstructured, not queryable. Also, struggling_user was never persisted in IdeaForge's own DB (data loss bug).
 **Decision:** (1) Add struggling_user column to IdeaForge ideas table. (2) Expand UM caught_ideas with 7 new columns: artifact_type, route_confidence, route_rationale, struggling_user, classified_at, ideaforge_id, weighted_score. (3) Update exporter INSERT to populate all columns. (4) Remove redundant [type: X] from provenance string. (5) Sync UM_SCHEMA bootstrap in exporter with real UM schema.
