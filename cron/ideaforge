@@ -1,5 +1,14 @@
-# IdeaForge daily pipeline - 6 AM UTC
-# Avoids conflicts with: st-factory (Sun 2AM), idea-catcher (daily 2AM)
-#
+# IdeaForge cron schedule
 # Install: sudo cp cron/ideaforge /etc/cron.d/
-0 6 * * * ubuntu /home/ubuntu/projects/ideaforge/run-pipeline.sh >> /var/log/ideaforge/pipeline.log 2>&1
+#
+# Timing coordination:
+#   5:00 AM UTC  -- research agents: arxiv + tool-monitor (daily)
+#   5:00 AM UTC  -- research agents: domain-watch (every 3 days)
+#   6:00 AM UTC  -- IdeaForge: harvest HN + score + classify (daily, 1hr after agents)
+#  11:00 PM SAT  -- research agents: idea-surfacer (weekly)
+#
+# Idea-surfacer runs Saturday 11 PM UTC. Its ideas get scored on the
+# next daily IdeaForge run (Sunday 6 AM UTC).
+
+# Daily at 6 AM UTC: full pipeline (harvest + synthesize + score + classify)
+0 6 * * * apexaipc /home/apexaipc/projects/ideaforge/run-pipeline.sh >> /var/log/ideaforge/pipeline.log 2>&1
