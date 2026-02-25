@@ -1,19 +1,29 @@
 # IdeaForge - Project CLAUDE.md
 
 ## What This Is
-Automated pipeline that harvests Hacker News signals, uses Claude to synthesize product ideas, scores them on 5 dimensions, classifies them into artifact types (tool/agent/product/dismiss) using JTBD framework, and exports routable ideas to ultra-magnus.
+Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: HN Algolia signals (harvested internally) and research-agents idea-surfacer (writes directly to ideaforge.db). Uses Claude to score ideas on 5 dimensions, classifies them using JTBD framework, then feeds Metroplex for triage and build dispatch.
 
 ## Architecture
 - **CLI tool** built with Typer, Rich for output
 - **SQLite** database in `data/ideaforge.db`
 - **HN Algolia API** for signal harvesting (free, no auth)
+- **research-agents/idea-surfacer** writes synthesized ideas directly into `ideaforge.db` via `ideaforge_writer.py` (raw SQL INSERT, status='unscored')
 - **Anthropic SDK** for Claude synthesis, scoring, and classification
 - **Pydantic v2** models for validation
-- Exports to **ultra-magnus** `caught_ideas.db` with classification metadata
+- **Metroplex** reads `status='classified'` ideas for triage (no export step needed)
+- Exports to **ultra-magnus** `caught_ideas.db` still available for manual idea-catcher flow
+
+## Signal Sources
+- **HN Algolia** (internal harvest, daily): tech discussions, Ask HN threads, product launches
+- **research-agents/idea-surfacer** (external writer, weekly Saturday 11 PM UTC): synthesizes arxiv + tool-monitor + domain-watch signals from the past week into 0-3 project ideas, writes directly to ideaforge.db with status='unscored'
 
 ## Pipeline
 ```
-harvest (HN Algolia) -> synthesize (Claude) -> score (Claude) -> classify (Claude + JTBD) -> export (UM)
+HN Algolia ──────────────> harvest -> synthesize -> score -> classify
+                                                               |
+research-agents/idea-surfacer -> ideaforge.db (status=unscored) -> score -> classify
+                                                               |
+                                                        Metroplex triage (reads status='classified')
 ```
 
 ## Key Commands
