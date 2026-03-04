@@ -17,8 +17,12 @@ venv/
 .vscode/
 .idea/
 
-# Database (created at runtime)
+# Database and runtime artifacts
 data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.log
+data/*.html
 
 # OS
 .DS_Store
