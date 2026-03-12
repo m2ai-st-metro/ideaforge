@@ -99,16 +99,20 @@ def _apply_thresholds(route: RouteResult, weighted_score: float) -> RouteResult:
 
 
 def _get_classifiable_ideas(conn: sqlite3.Connection) -> list[Idea]:
-    """Get all ideas that can be (re-)classified: scored, classified, dismissed, or exported."""
+    """Get all ideas that can be (re-)classified: scored, classified, or dismissed.
+
+    EXPORTED ideas are excluded — they have already been claimed by an
+    external system (e.g. Metroplex) and re-classifying them would
+    overwrite their status, causing data corruption.
+    """
     from ideaforge.db import _row_to_idea
 
     rows = conn.execute(
-        "SELECT * FROM ideas WHERE status IN (?, ?, ?, ?) ORDER BY weighted_score DESC",
+        "SELECT * FROM ideas WHERE status IN (?, ?, ?) AND claimed_by IS NULL ORDER BY weighted_score DESC",
         (
             IdeaStatus.SCORED.value,
             IdeaStatus.CLASSIFIED.value,
             IdeaStatus.DISMISSED.value,
-            IdeaStatus.EXPORTED.value,
         ),
     ).fetchall()
     return [_row_to_idea(row) for row in rows]

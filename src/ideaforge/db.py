@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS ideas (
     synthesized_at TIMESTAMP,
     scored_at TIMESTAMP,
     exported_at TIMESTAMP,
-    ultra_magnus_id INTEGER
+    ultra_magnus_id TEXT,
+    claimed_by TEXT,
+    claimed_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_signals_processed ON signals(processed);
@@ -81,6 +83,8 @@ def init_db(db_path: Path) -> None:
         conn.executescript(SCHEMA_SQL)
         conn.commit()
         migrate_add_classification(conn)
+        migrate_add_claim_columns(conn)
+        migrate_fix_ultra_magnus_id_type(conn)
     finally:
         conn.close()
 
@@ -99,6 +103,33 @@ def migrate_add_classification(conn: sqlite3.Connection) -> None:
         except sqlite3.OperationalError:
             pass  # Column already exists
     conn.commit()
+
+
+def migrate_add_claim_columns(conn: sqlite3.Connection) -> None:
+    """Add claimed_by/claimed_at columns used by Metroplex to track idea ownership."""
+    for col, dtype in [
+        ("claimed_by", "TEXT"),
+        ("claimed_at", "TEXT"),
+    ]:
+        try:
+            conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {dtype}")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+    conn.commit()
+
+
+def migrate_fix_ultra_magnus_id_type(conn: sqlite3.Connection) -> None:
+    """Ensure ultra_magnus_id column exists as TEXT (UM uses UUID strings, not integers).
+
+    SQLite doesn't support ALTER COLUMN, but its type affinity means the existing
+    INTEGER-declared column already stores TEXT values correctly. This migration
+    is a no-op on existing DBs but documents the intended type. On fresh DBs,
+    the column is created as TEXT in the schema below.
+    """
+    # For existing DBs the column already exists (as INTEGER affinity but storing TEXT).
+    # Nothing to alter — SQLite's dynamic typing handles it. This function exists
+    # to document the contract and ensure fresh DBs get the right schema.
+    pass
 
 
 # --- Signal CRUD ---
@@ -261,7 +292,7 @@ def update_idea_scores(
 
 
 def update_idea_exported(
-    conn: sqlite3.Connection, idea_id: int, ultra_magnus_id: int
+    conn: sqlite3.Connection, idea_id: int, ultra_magnus_id: str | int
 ) -> None:
     """Mark an idea as exported to ultra-magnus."""
     conn.execute(
@@ -308,6 +339,8 @@ def _row_to_idea(row: sqlite3.Row) -> Idea:
         scored_at=row["scored_at"],
         exported_at=row["exported_at"],
         ultra_magnus_id=row["ultra_magnus_id"],
+        claimed_by=row["claimed_by"],
+        claimed_at=row["claimed_at"],
     )
 
 

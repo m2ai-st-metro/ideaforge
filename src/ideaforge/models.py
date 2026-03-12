@@ -78,7 +78,9 @@ class Idea(BaseModel):
     synthesized_at: datetime | None = None
     scored_at: datetime | None = None
     exported_at: datetime | None = None
-    ultra_magnus_id: int | None = None
+    ultra_magnus_id: str | None = None
+    claimed_by: str | None = None
+    claimed_at: str | None = None
 
 
 class RouteResult(BaseModel):

@@ -55,7 +55,7 @@ class TestExportIdea:
         # Verify IdeaForge side
         idea = get_idea_by_id(conn, idea_id)
         assert idea.status == IdeaStatus.EXPORTED
-        assert idea.ultra_magnus_id == um_id
+        assert idea.ultra_magnus_id == str(um_id)
 
         # Verify ultra-magnus side
         um_conn = sqlite3.connect(um_db)
