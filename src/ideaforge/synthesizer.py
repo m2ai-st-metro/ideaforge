@@ -71,7 +71,8 @@ def run_synthesis(
         return 0
 
     if client is None:
-        client = ClaudeClient()
+        from ideaforge.config import SYNTHESIS_MODEL
+        client = ClaudeClient(model=SYNTHESIS_MODEL)
 
     # Convert signals to dicts for prompt formatting
     signal_dicts = [

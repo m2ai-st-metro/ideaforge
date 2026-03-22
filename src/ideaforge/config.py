@@ -77,8 +77,13 @@ MIN_ENGAGEMENT_SCORE = 3  # Minimum points to keep a signal
 MIN_ENGAGEMENT_COMMENTS = 2  # Minimum comments to keep a signal
 
 # --- Synthesis ---
-SYNTHESIS_BATCH_SIZE = 20  # Max signals per Claude synthesis call
-CLAUDE_MODEL = "claude-haiku-4-5-20251001"  # Haiku for scoring/classification (structured JSON tasks)
+SYNTHESIS_BATCH_SIZE = 20  # Max signals per synthesis call
+
+# LLM Models (via DeepInfra OpenAI-compatible API)
+# Standardized on Nemotron-3 Super 120B — affordable MoE, good at structured JSON
+SCORING_MODEL = "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B"
+SYNTHESIS_MODEL = "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B"
+CLAUDE_MODEL = SCORING_MODEL  # Default for backward compat
 CLAUDE_MAX_TOKENS = 4096
 
 # --- Scoring ---

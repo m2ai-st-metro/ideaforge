@@ -3,9 +3,35 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+
+def _safe_json_loads(text: str | None) -> dict | None:
+    """Parse JSON safely, returning None on invalid input."""
+    if not text:
+        return None
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        logger.debug("Invalid JSON in score_rationale: %s", text[:100])
+        return None
+
+
+def _safe_artifact_type(raw: str | None):
+    """Parse ArtifactType safely, falling back to TOOL for unknown types."""
+    if not raw:
+        return None
+    try:
+        return ArtifactType(raw)
+    except ValueError:
+        # Map known variants to canonical types
+        _ALIASES = {"cli_tool": ArtifactType.TOOL, "mcp_server": ArtifactType.TOOL, "library": ArtifactType.TOOL}
+        return _ALIASES.get(raw, ArtifactType.TOOL)
 
 from ideaforge.models import ArtifactType, Idea, IdeaStatus, PipelineStatus, Signal, SignalType
 
@@ -418,8 +444,8 @@ def _row_to_idea(row: sqlite3.Row) -> Idea:
         competition_score=row["competition_score"],
         factory_fit_score=row["factory_fit_score"] if "factory_fit_score" in row.keys() else None,
         weighted_score=row["weighted_score"],
-        score_rationale=json.loads(rationale) if rationale else None,
-        artifact_type=ArtifactType(artifact_raw) if artifact_raw else None,
+        score_rationale=_safe_json_loads(rationale),
+        artifact_type=_safe_artifact_type(artifact_raw),
         route_rationale=row["route_rationale"],
         route_confidence=row["route_confidence"],
         struggling_user=row["struggling_user"],
