@@ -78,16 +78,17 @@ MIN_ENGAGEMENT_COMMENTS = 2  # Minimum comments to keep a signal
 
 # --- Synthesis ---
 SYNTHESIS_BATCH_SIZE = 20  # Max signals per Claude synthesis call
-CLAUDE_MODEL = "claude-sonnet-4-5-20250929"
+CLAUDE_MODEL = "deepseek-ai/DeepSeek-V3"  # DeepSeek V3 via DeepInfra for scoring/classification (structured JSON tasks)
 CLAUDE_MAX_TOKENS = 4096
 
 # --- Scoring ---
 SCORE_WEIGHTS: dict[str, float] = {
-    "opportunity": 0.25,
-    "problem": 0.25,
-    "feasibility": 0.20,
-    "why_now": 0.15,
-    "competition": 0.15,
+    "opportunity": 0.20,
+    "problem": 0.22,
+    "feasibility": 0.18,
+    "why_now": 0.13,
+    "competition": 0.12,
+    "factory_fit": 0.15,
 }
 
 # --- Classification ---
@@ -97,6 +98,13 @@ ROUTE_THRESHOLDS: dict[str, float] = {
     "tool": 4.5,      # Tools cheapest to build, lower bar
 }
 DISMISS_THRESHOLD = 4.5  # Below this, not worth building in any form
+
+# --- Source Hit-Rate Tracking ---
+SOURCE_HIT_RATE_FLOOR = 0.15  # Ratchet: can tighten, never loosen
+SOURCE_RECOVERY_THRESHOLD = 0.25  # Source must exceed this to recover from deprioritization
+SOURCE_MIN_SAMPLES = 30  # Minimum classified ideas before deprioritization kicks in
+SOURCE_EVAL_WINDOW_DAYS = 30  # Rolling window for hit-rate computation
+SOURCE_MAX_DEPRIORITIZED_FRACTION = 0.50  # Max 50% of sources can be deprioritized at once
 
 CLASSIFY_KEYWORDS: dict[str, list[str]] = {
     "tool": [

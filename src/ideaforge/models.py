@@ -67,6 +67,7 @@ class Idea(BaseModel):
     feasibility_score: float | None = None
     why_now_score: float | None = None
     competition_score: float | None = None
+    factory_fit_score: float | None = None
     weighted_score: float | None = None
     score_rationale: dict | None = None
     artifact_type: ArtifactType | None = None
@@ -81,6 +82,7 @@ class Idea(BaseModel):
     ultra_magnus_id: str | None = None
     claimed_by: str | None = None
     claimed_at: str | None = None
+    signal_source: str = "unknown"
 
 
 class RouteResult(BaseModel):
@@ -100,6 +102,7 @@ class ScoreDimensions(BaseModel):
     feasibility: float = Field(ge=0, le=10)
     why_now: float = Field(ge=0, le=10)
     competition: float = Field(ge=0, le=10)
+    factory_fit: float = Field(ge=0, le=10, default=5.0)
     rationale: dict[str, str] = Field(default_factory=dict)
 
 

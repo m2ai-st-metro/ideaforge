@@ -85,6 +85,10 @@ def init_db(db_path: Path) -> None:
         migrate_add_classification(conn)
         migrate_add_claim_columns(conn)
         migrate_fix_ultra_magnus_id_type(conn)
+        migrate_add_factory_fit(conn)
+        migrate_add_source_metrics(conn)
+        migrate_add_signal_source(conn)
+        migrate_add_source_stats(conn)
     finally:
         conn.close()
 
@@ -102,6 +106,63 @@ def migrate_add_classification(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {dtype}")
         except sqlite3.OperationalError:
             pass  # Column already exists
+    conn.commit()
+
+
+def migrate_add_factory_fit(conn: sqlite3.Connection) -> None:
+    """Add factory_fit_score column to ideas table (Phase 14 scorer upgrade)."""
+    try:
+        conn.execute("ALTER TABLE ideas ADD COLUMN factory_fit_score REAL")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
+def migrate_add_source_metrics(conn: sqlite3.Connection) -> None:
+    """Create source_metrics table for per-source performance tracking (L5 A1)."""
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS source_metrics (
+            source TEXT PRIMARY KEY,
+            idea_count INTEGER DEFAULT 0,
+            scored_count INTEGER DEFAULT 0,
+            classified_count INTEGER DEFAULT 0,
+            dismissed_count INTEGER DEFAULT 0,
+            exported_count INTEGER DEFAULT 0,
+            avg_weighted_score REAL,
+            approval_rate REAL,
+            weight REAL DEFAULT 1.0,
+            updated_at TEXT NOT NULL
+        );
+    """)
+    conn.commit()
+
+
+def migrate_add_signal_source(conn: sqlite3.Connection) -> None:
+    """Add signal_source column to ideas table for per-source tracking."""
+    try:
+        conn.execute("ALTER TABLE ideas ADD COLUMN signal_source TEXT DEFAULT 'unknown'")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
+def migrate_add_source_stats(conn: sqlite3.Connection) -> None:
+    """Create source_stats table for per-source hit-rate tracking and deprioritization."""
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS source_stats (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source TEXT NOT NULL,
+            window_start TEXT NOT NULL,
+            window_end TEXT NOT NULL,
+            total_ideas INTEGER DEFAULT 0,
+            classified_ideas INTEGER DEFAULT 0,
+            dismissed_ideas INTEGER DEFAULT 0,
+            hit_rate REAL DEFAULT 0.0,
+            is_deprioritized INTEGER DEFAULT 0,
+            computed_at TEXT NOT NULL,
+            UNIQUE(source, window_end)
+        );
+    """)
     conn.commit()
 
 
@@ -272,16 +333,19 @@ def update_idea_scores(
     competition: float,
     weighted: float,
     rationale: dict,
+    factory_fit: float = 5.0,
 ) -> None:
     """Update an idea with scores."""
     conn.execute(
         """UPDATE ideas SET
             opportunity_score = ?, problem_score = ?, feasibility_score = ?,
-            why_now_score = ?, competition_score = ?, weighted_score = ?,
+            why_now_score = ?, competition_score = ?, factory_fit_score = ?,
+            weighted_score = ?,
             score_rationale = ?, status = ?, scored_at = ?
         WHERE id = ?""",
         (
-            opportunity, problem, feasibility, why_now, competition, weighted,
+            opportunity, problem, feasibility, why_now, competition, factory_fit,
+            weighted,
             json.dumps(rationale),
             IdeaStatus.SCORED.value,
             datetime.now(timezone.utc).isoformat(),
@@ -327,6 +391,7 @@ def _row_to_idea(row: sqlite3.Row) -> Idea:
         feasibility_score=row["feasibility_score"],
         why_now_score=row["why_now_score"],
         competition_score=row["competition_score"],
+        factory_fit_score=row["factory_fit_score"] if "factory_fit_score" in row.keys() else None,
         weighted_score=row["weighted_score"],
         score_rationale=json.loads(rationale) if rationale else None,
         artifact_type=ArtifactType(artifact_raw) if artifact_raw else None,
@@ -341,6 +406,7 @@ def _row_to_idea(row: sqlite3.Row) -> Idea:
         ultra_magnus_id=row["ultra_magnus_id"],
         claimed_by=row["claimed_by"],
         claimed_at=row["claimed_at"],
+        signal_source=row["signal_source"] if "signal_source" in row.keys() else "unknown",
     )
 
 

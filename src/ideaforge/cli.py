@@ -22,6 +22,11 @@ from ideaforge.db import (
     migrate_add_classification,
 )
 from ideaforge.harvester import harvest
+from ideaforge.source_tracker import (
+    get_source_metrics,
+    refresh_source_metrics,
+    update_all_source_stats,
+)
 
 app = typer.Typer(name="ideaforge", help="Automated startup idea discovery from Hacker News signals.")
 console = Console()
@@ -200,6 +205,12 @@ def run(
         classified_count = run_classification(conn, dry_run=dry_run)
         console.print(f"  Classified {classified_count} ideas")
 
+        # Step 5: Refresh source metrics
+        if not dry_run:
+            console.print("[bold]Refreshing source metrics...[/bold]")
+            refresh_source_metrics(str(db_path))
+            console.print("  Source metrics updated")
+
         console.print("[green bold]Pipeline complete![/green bold]")
 
         # Log run metadata
@@ -272,6 +283,73 @@ def status(
                 idea.status.value,
             )
         console.print(ideas_table)
+
+
+@app.command(name="source-stats")
+def source_stats(
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
+) -> None:
+    """Show per-source performance metrics."""
+    _setup_logging(verbose)
+    db_path = get_db_path()
+
+    console.print("[bold]Refreshing source metrics...[/bold]")
+    refresh_source_metrics(str(db_path))
+
+    metrics = get_source_metrics(str(db_path))
+    if not metrics:
+        console.print("[yellow]No source metrics available yet[/yellow]")
+        return
+
+    table = Table(title="Source Performance Metrics")
+    table.add_column("Source", style="cyan")
+    table.add_column("Ideas", justify="right")
+    table.add_column("Scored", justify="right")
+    table.add_column("Classified", justify="right")
+    table.add_column("Dismissed", justify="right")
+    table.add_column("Exported", justify="right")
+    table.add_column("Avg Score", justify="right", style="green")
+    table.add_column("Approval %", justify="right", style="magenta")
+
+    for m in metrics:
+        avg = f"{m['avg_weighted_score']:.1f}" if m["avg_weighted_score"] is not None else "-"
+        rate = f"{m['approval_rate'] * 100:.0f}%" if m["approval_rate"] is not None else "-"
+        table.add_row(
+            m["source"],
+            str(m["idea_count"]),
+            str(m["scored_count"]),
+            str(m["classified_count"]),
+            str(m["dismissed_count"]),
+            str(m["exported_count"]),
+            avg,
+            rate,
+        )
+
+    console.print(table)
+
+    # Show hit-rate and deprioritization status
+    console.print()
+    console.print("[bold]Updating hit-rate stats...[/bold]")
+    decisions = update_all_source_stats(str(db_path))
+
+    if decisions:
+        hr_table = Table(title="Source Hit-Rate & Deprioritization")
+        hr_table.add_column("Source", style="cyan")
+        hr_table.add_column("Terminal Ideas", justify="right")
+        hr_table.add_column("Hit Rate", justify="right", style="green")
+        hr_table.add_column("Status", style="magenta")
+
+        for d in sorted(decisions, key=lambda x: x["hit_rate"], reverse=True):
+            terminal = d["classified_ideas"] + d["dismissed_ideas"]
+            status_str = "[red]DEPRIORITIZED[/red]" if d["is_deprioritized"] else "active"
+            hr_table.add_row(
+                d["source"],
+                str(terminal),
+                f"{d['hit_rate'] * 100:.1f}%",
+                status_str,
+            )
+
+        console.print(hr_table)
 
 
 @app.command()
