@@ -11,11 +11,10 @@ Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: H
 - **Anthropic SDK** for Claude synthesis, scoring, and classification
 - **Pydantic v2** models for validation
 - **Metroplex** reads `status='classified'` ideas for triage (no export step needed)
-- Exports to **ultra-magnus** `caught_ideas.db` still available for manual idea-catcher flow
 
 ## Signal Sources
 - **HN Algolia** (internal harvest, daily): tech discussions, Ask HN threads, product launches
-- **research-agents/idea-surfacer** (external writer, weekly Saturday 11 PM UTC): synthesizes arxiv + tool-monitor + domain-watch signals from the past week into 0-3 project ideas, writes directly to ideaforge.db with status='unscored'
+- **research-agents/idea-surfacer** (external writer, daily 11 PM UTC): synthesizes recent research signals into 0-3 project ideas, writes directly to ideaforge.db with status='unscored'
 
 ## Pipeline
 ```
@@ -36,8 +35,8 @@ ideaforge classify          # Claude + JTBD: route to tool/agent/product/dismiss
 ideaforge classify --force  # Re-classify already-classified ideas
 ideaforge run               # Full pipeline (4 steps)
 ideaforge status            # Pipeline summary + classification breakdown
-ideaforge export <id>       # Push single idea to ultra-magnus
-ideaforge export --all      # Push all classified ideas to ultra-magnus
+ideaforge export <id>       # Export single idea (legacy, no longer used)
+ideaforge export --all      # Export all classified ideas (legacy, no longer used)
 ```
 
 ## Testing

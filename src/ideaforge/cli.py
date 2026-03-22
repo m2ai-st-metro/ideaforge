@@ -211,6 +211,15 @@ def run(
             refresh_source_metrics(str(db_path))
             console.print("  Source metrics updated")
 
+        # Step 6: Tune scoring weights (L5 B3 - no-ops if < 30 outcomes)
+        if not dry_run:
+            from ideaforge.weight_tuner import tune_weights as _tune
+            new_weights = _tune(str(db_path))
+            if new_weights:
+                console.print(f"  [bold green]Scoring weights tuned:[/bold green] {new_weights}")
+            else:
+                console.print("  Scoring weights: no adjustment needed")
+
         console.print("[green bold]Pipeline complete![/green bold]")
 
         # Log run metadata
@@ -350,6 +359,46 @@ def source_stats(
             )
 
         console.print(hr_table)
+
+
+@app.command(name="tune-weights")
+def tune_weights_cmd(
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
+) -> None:
+    """Tune scoring weights based on build outcome correlations (L5 B3)."""
+    _setup_logging(verbose)
+    from ideaforge.config import SCORE_WEIGHTS as STATIC_WEIGHTS
+    from ideaforge.weight_tuner import (
+        compute_dimension_correlations,
+        get_active_weights,
+        tune_weights as _tune,
+    )
+
+    db_path = get_db_path()
+
+    console.print("[bold]Current weights:[/bold]")
+    current = get_active_weights(str(db_path))
+    for dim, w in sorted(current.items()):
+        default = STATIC_WEIGHTS.get(dim, 0)
+        marker = " (static default)" if abs(w - default) < 0.001 else " (tuned)"
+        console.print(f"  {dim}: {w:.4f}{marker}")
+
+    console.print("\n[bold]Dimension correlations with build outcomes:[/bold]")
+    correlations = compute_dimension_correlations(str(db_path))
+    for dim, corr in sorted(correlations.items(), key=lambda x: abs(x[1]), reverse=True):
+        color = "green" if corr > 0 else "red" if corr < 0 else "white"
+        console.print(f"  {dim}: [{color}]{corr:+.4f}[/{color}]")
+
+    console.print("\n[bold]Tuning weights...[/bold]")
+    new_weights = _tune(str(db_path))
+    if new_weights:
+        console.print("[green bold]Weights updated:[/green bold]")
+        for dim, w in sorted(new_weights.items()):
+            console.print(f"  {dim}: {w:.4f}")
+    else:
+        console.print(
+            "[yellow]No adjustment applied (insufficient data or no improvement)[/yellow]"
+        )
 
 
 @app.command()

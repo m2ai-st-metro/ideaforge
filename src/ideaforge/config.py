@@ -78,7 +78,7 @@ MIN_ENGAGEMENT_COMMENTS = 2  # Minimum comments to keep a signal
 
 # --- Synthesis ---
 SYNTHESIS_BATCH_SIZE = 20  # Max signals per Claude synthesis call
-CLAUDE_MODEL = "deepseek-ai/DeepSeek-V3"  # DeepSeek V3 via DeepInfra for scoring/classification (structured JSON tasks)
+CLAUDE_MODEL = "claude-haiku-4-5-20251001"  # Haiku for scoring/classification (structured JSON tasks)
 CLAUDE_MAX_TOKENS = 4096
 
 # --- Scoring ---

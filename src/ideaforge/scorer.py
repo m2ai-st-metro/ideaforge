@@ -14,16 +14,36 @@ from ideaforge.prompts import SCORING_SYSTEM, format_scoring_prompt
 logger = logging.getLogger(__name__)
 
 
-def compute_weighted_score(scores: ScoreDimensions) -> float:
-    """Compute weighted average from individual dimension scores."""
+def compute_weighted_score(scores: ScoreDimensions, weights: dict | None = None) -> float:
+    """Compute weighted average from individual dimension scores.
+
+    Args:
+        scores: ScoreDimensions with per-dimension scores.
+        weights: Optional weight dict. If None, uses dynamic weights from
+                 weight_tuner (L5 B3), falling back to static SCORE_WEIGHTS.
+    """
+    if weights is None:
+        weights = _get_scoring_weights()
     weighted = (
-        scores.opportunity * SCORE_WEIGHTS["opportunity"]
-        + scores.problem * SCORE_WEIGHTS["problem"]
-        + scores.feasibility * SCORE_WEIGHTS["feasibility"]
-        + scores.why_now * SCORE_WEIGHTS["why_now"]
-        + scores.competition * SCORE_WEIGHTS["competition"]
+        scores.opportunity * weights.get("opportunity", SCORE_WEIGHTS["opportunity"])
+        + scores.problem * weights.get("problem", SCORE_WEIGHTS["problem"])
+        + scores.feasibility * weights.get("feasibility", SCORE_WEIGHTS["feasibility"])
+        + scores.why_now * weights.get("why_now", SCORE_WEIGHTS["why_now"])
+        + scores.competition * weights.get("competition", SCORE_WEIGHTS["competition"])
+        + scores.factory_fit * weights.get("factory_fit", SCORE_WEIGHTS["factory_fit"])
     )
     return round(weighted, 2)
+
+
+def _get_scoring_weights() -> dict:
+    """Get active scoring weights, preferring dynamic weights from B3 tuner."""
+    try:
+        from ideaforge.config import get_db_path
+        from ideaforge.weight_tuner import get_active_weights
+        db_path = str(get_db_path())
+        return get_active_weights(db_path)
+    except Exception:
+        return dict(SCORE_WEIGHTS)
 
 
 def score_idea(client: ClaudeClient, idea: Idea) -> ScoreDimensions | None:
@@ -58,6 +78,7 @@ def score_idea(client: ClaudeClient, idea: Idea) -> ScoreDimensions | None:
             feasibility=float(result.get("feasibility", 0)),
             why_now=float(result.get("why_now", 0)),
             competition=float(result.get("competition", 0)),
+            factory_fit=float(result.get("factory_fit", 5)),
             rationale=result.get("rationale", {}),
         )
     except (ValueError, TypeError) as e:
@@ -117,12 +138,14 @@ def run_scoring(
             feasibility=dimensions.feasibility,
             why_now=dimensions.why_now,
             competition=dimensions.competition,
+            factory_fit=dimensions.factory_fit,
             weighted=weighted,
             rationale=dimensions.rationale,
         )
         scored += 1
-        logger.info("  Score: %.1f (O:%.0f P:%.0f F:%.0f W:%.0f C:%.0f)",
+        logger.info("  Score: %.1f (O:%.0f P:%.0f F:%.0f W:%.0f C:%.0f FF:%.0f)",
                      weighted, dimensions.opportunity, dimensions.problem,
-                     dimensions.feasibility, dimensions.why_now, dimensions.competition)
+                     dimensions.feasibility, dimensions.why_now, dimensions.competition,
+                     dimensions.factory_fit)
 
     return scored

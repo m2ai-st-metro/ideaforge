@@ -29,24 +29,24 @@ def _make_idea(**kwargs) -> Idea:
 class TestComputeWeightedScore:
     def test_perfect_scores(self):
         scores = ScoreDimensions(
-            opportunity=10, problem=10, feasibility=10, why_now=10, competition=10,
+            opportunity=10, problem=10, feasibility=10, why_now=10, competition=10, factory_fit=10,
         )
         assert compute_weighted_score(scores) == 10.0
 
     def test_zero_scores(self):
         scores = ScoreDimensions(
-            opportunity=0, problem=0, feasibility=0, why_now=0, competition=0,
+            opportunity=0, problem=0, feasibility=0, why_now=0, competition=0, factory_fit=0,
         )
         assert compute_weighted_score(scores) == 0.0
 
     def test_weighted_calculation(self):
-        # opportunity=8 * 0.25 + problem=6 * 0.25 + feasibility=4 * 0.20
-        # + why_now=2 * 0.15 + competition=10 * 0.15
-        # = 2.0 + 1.5 + 0.8 + 0.3 + 1.5 = 6.1
+        # opportunity=8 * 0.20 + problem=6 * 0.22 + feasibility=4 * 0.18
+        # + why_now=2 * 0.13 + competition=10 * 0.12 + factory_fit=7 * 0.15
+        # = 1.6 + 1.32 + 0.72 + 0.26 + 1.2 + 1.05 = 6.15
         scores = ScoreDimensions(
-            opportunity=8, problem=6, feasibility=4, why_now=2, competition=10,
+            opportunity=8, problem=6, feasibility=4, why_now=2, competition=10, factory_fit=7,
         )
-        assert compute_weighted_score(scores) == 6.1
+        assert compute_weighted_score(scores) == 6.15
 
 
 class TestScoreIdea:

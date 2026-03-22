@@ -89,6 +89,8 @@ def init_db(db_path: Path) -> None:
         migrate_add_source_metrics(conn)
         migrate_add_signal_source(conn)
         migrate_add_source_stats(conn)
+        migrate_add_build_outcome(conn)
+        migrate_add_scoring_weights(conn)
     finally:
         conn.close()
 
@@ -161,6 +163,29 @@ def migrate_add_source_stats(conn: sqlite3.Connection) -> None:
             is_deprioritized INTEGER DEFAULT 0,
             computed_at TEXT NOT NULL,
             UNIQUE(source, window_end)
+        );
+    """)
+    conn.commit()
+
+
+def migrate_add_build_outcome(conn: sqlite3.Connection) -> None:
+    """Add build_outcome column to ideas table (L5 B3: outcome-informed scoring)."""
+    try:
+        conn.execute("ALTER TABLE ideas ADD COLUMN build_outcome TEXT DEFAULT NULL")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
+def migrate_add_scoring_weights(conn: sqlite3.Connection) -> None:
+    """Create scoring_weights table for dynamic weight tuning (L5 B3)."""
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS scoring_weights (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            weights TEXT NOT NULL,
+            correlation REAL,
+            sample_size INTEGER NOT NULL,
+            applied_at TEXT NOT NULL
         );
     """)
     conn.commit()

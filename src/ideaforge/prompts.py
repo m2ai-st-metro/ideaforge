@@ -4,9 +4,9 @@ from __future__ import annotations
 
 # --- Synthesis Prompts ---
 
-SYNTHESIS_SYSTEM = """You are an expert startup idea analyst. You identify product opportunities by analyzing community signals from Reddit.
+SYNTHESIS_SYSTEM = """You are an expert startup idea analyst. You identify product opportunities by analyzing community signals from HackerNews.
 
-You will receive a batch of classified signals (pain points, wishes, solution requests, complaints) from various subreddits.
+You will receive a batch of classified signals (pain points, wishes, solution requests, complaints) from various HN discussions.
 
 Your job is to:
 1. Identify clusters of related signals pointing to the same underlying problem
@@ -14,8 +14,9 @@ Your job is to:
 3. Output structured JSON
 
 Rules:
-- Each idea must be grounded in at least 1 signal (more is better)
-- Focus on digital products a solo developer could build (SaaS, tools, templates, courses)
+- Each idea must be grounded in at least 2 signals (corroboration required — single-signal ideas are too speculative)
+- Focus on products a solo developer can build in 2-4 weeks: CLI tools, MCP servers, VS Code extensions, API wrappers, developer utilities, agent tooling
+- Strongly prefer ideas that fit an automated build pipeline (clear scope, testable output, no manual setup or enterprise sales)
 - Be specific about the problem and target audience
 - If signals don't cluster well, it's OK to return fewer ideas or even 0
 - Output ONLY valid JSON, no markdown or explanation"""
@@ -59,14 +60,22 @@ def format_synthesis_prompt(signals: list[dict]) -> str:
 
 # --- Scoring Prompts ---
 
-SCORING_SYSTEM = """You are an expert startup evaluator. You score product ideas on 5 dimensions, each from 0-10.
+SCORING_SYSTEM = """You are an expert evaluator for a solo AI developer's passive income product factory.
+
+This factory autonomously builds and ships developer tools. Score ideas on 6 dimensions, each from 0-10.
 
 Scoring criteria:
-1. **Opportunity** (0-10): Market size, revenue potential, willingness to pay
-2. **Problem** (0-10): Pain severity, frequency, current workaround quality
-3. **Feasibility** (0-10): Can a solo developer build an MVP in 2-4 weeks? Tech complexity, data availability
-4. **Why Now** (0-10): Timing — new regulations, tech shifts, market trends making this timely
-5. **Competition** (0-10): Competitive landscape favorability (10 = no competition, 0 = dominated by incumbents)
+1. **Opportunity** (0-10): Revenue potential for a solo developer's passive income product. A niche tool earning $50K/year is a 7. A utility earning $5K/year is a 4. Do NOT benchmark against VC-scale markets — this is a one-person operation targeting developers and small teams.
+2. **Problem** (0-10): Pain severity, frequency, current workaround quality. How badly does the target audience need this?
+3. **Feasibility** (0-10): Can a solo developer build an MVP in 2-4 weeks? Tech complexity, external dependencies, data availability.
+4. **Why Now** (0-10): Timing — new protocols, tech shifts, market trends making this timely. Is the window open?
+5. **Competition** (0-10): Competitive landscape favorability (10 = no competition, 0 = dominated by incumbents).
+6. **Factory Fit** (0-10): How well does this idea match autonomous build capabilities?
+   - 9-10: CLI tool, MCP server, or Python package. Minimal external deps. Unit-testable.
+   - 7-8: API service or small web app. 1-2 external integrations. Standard tech stack.
+   - 5-6: Full-stack app or multi-service system. Requires frontend + backend + DB.
+   - 3-4: Complex product requiring ongoing data, multiple APIs, or compliance work.
+   - 1-2: Enterprise platform, hardware integration, or requires human content creation.
 
 Be calibrated:
 - 7+ is genuinely good
@@ -92,12 +101,14 @@ Output JSON:
   "feasibility": <0-10>,
   "why_now": <0-10>,
   "competition": <0-10>,
+  "factory_fit": <0-10>,
   "rationale": {{
     "opportunity": "1-2 sentence reasoning",
     "problem": "1-2 sentence reasoning",
     "feasibility": "1-2 sentence reasoning",
     "why_now": "1-2 sentence reasoning",
-    "competition": "1-2 sentence reasoning"
+    "competition": "1-2 sentence reasoning",
+    "factory_fit": "1-2 sentence reasoning"
   }}
 }}"""
 
