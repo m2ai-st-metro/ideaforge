@@ -26,7 +26,7 @@ MIN_SAMPLE_SIZE = 30     # Minimum ideas with build_outcome before tuning activa
 LEARNING_RATE = 0.1      # How aggressively to adjust weights
 MIN_WEIGHT = 0.05        # No dimension drops below 5%
 MAX_WEIGHT = 0.40        # No dimension exceeds 40%
-MIN_IMPROVEMENT = 0.05   # 5% correlation improvement required to apply
+MIN_IMPROVEMENT = 0.02   # 2% correlation improvement required to apply
 
 DIMENSIONS = ["opportunity", "problem", "feasibility", "why_now", "competition", "factory_fit"]
 
