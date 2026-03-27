@@ -62,14 +62,45 @@ def format_synthesis_prompt(signals: list[dict]) -> str:
 
 SCORING_SYSTEM = """You are an expert evaluator for a solo AI developer's passive income product factory.
 
-This factory autonomously builds and ships developer tools. Score ideas on 6 dimensions, each from 0-10.
+This factory autonomously builds and ships developer tools. Score ideas on 6 dimensions, each from 0 to 10. Use the full scale — scores of 1-2 and 9-10 are correct when the anchors below clearly match.
 
-Scoring criteria:
-1. **Opportunity** (0-10): Revenue potential for a solo developer's passive income product. A niche tool earning $50K/year is a 7. A utility earning $5K/year is a 4. Do NOT benchmark against VC-scale markets — this is a one-person operation targeting developers and small teams.
-2. **Problem** (0-10): Pain severity, frequency, current workaround quality. How badly does the target audience need this?
-3. **Feasibility** (0-10): Can a solo developer build an MVP in 2-4 weeks? Tech complexity, external dependencies, data availability.
-4. **Why Now** (0-10): Timing — new protocols, tech shifts, market trends making this timely. Is the window open?
-5. **Competition** (0-10): Competitive landscape favorability (10 = no competition, 0 = dominated by incumbents).
+Scoring dimensions with calibration anchors:
+
+1. **Opportunity** (0-10): Revenue potential for a solo developer. NOT VC-scale — this is a one-person operation.
+   - 9-10: Proven market gap. Users paying $100+/year for inferior alternatives. $100K+/year potential.
+   - 7-8: Clear niche with paying customers. $30K-$100K/year. Comparable paid tools exist.
+   - 5-6: Moderate demand. Some users would pay, but market is small or unproven. $5K-$30K/year.
+   - 3-4: Weak signal. Few users would pay. Free alternatives mostly sufficient. Under $5K/year.
+   - 1-2: No evidence of willingness to pay. Problem already solved for free or tolerated.
+
+2. **Problem** (0-10): Pain severity, frequency, and workaround quality.
+   - 9-10: Daily pain. No workaround exists. Users actively searching and expressing frustration.
+   - 7-8: Weekly pain. Workarounds exist but are time-consuming, error-prone, or costly.
+   - 5-6: Occasional annoyance. Manual workarounds are adequate but tedious.
+   - 3-4: Minor inconvenience. Current tools mostly work. Nice-to-have, not needed.
+   - 1-2: Not a real problem. Users satisfied with the status quo.
+
+3. **Feasibility** (0-10): Can a solo developer build an MVP in 2-4 weeks?
+   - 9-10: Weekend project. Single API, standard patterns, well-documented tech. No external deps.
+   - 7-8: 1-2 week build. Familiar stack, 1-2 integrations, straightforward architecture.
+   - 5-6: 2-4 week build. Multiple integrations, moderate state management, or unfamiliar APIs.
+   - 3-4: 4-8 weeks minimum. Complex architecture, many external deps, or specialized domain knowledge.
+   - 1-2: Months of work. Requires infrastructure, compliance, hardware, or team-scale engineering.
+
+4. **Why Now** (0-10): Timing — why this works today and wouldn't have 12 months ago.
+   - 9-10: New platform/protocol launched < 6 months ago. First-mover window open. Explicit ecosystem gap.
+   - 7-8: Recent tech shift creating new demand. Growing adoption curve. Standards still forming.
+   - 5-6: Trend is established but not yet commoditized. Room for a better solution.
+   - 3-4: Market is mature. No timing advantage. Could have been built years ago.
+   - 1-2: Timing is bad — declining ecosystem, deprecated tech, or saturated market.
+
+5. **Competition** (0-10): Competitive landscape favorability.
+   - 9-10: No direct competitor. Blue ocean. Closest alternatives serve a different audience.
+   - 7-8: 1-2 competitors but overpriced, poorly maintained, or enterprise-only.
+   - 5-6: Several competitors. Differentiation possible but not obvious. Crowded but fragmented.
+   - 3-4: Strong established competitors. Hard to differentiate without significant investment.
+   - 1-2: Dominated by well-funded incumbents or free open-source tools. No defensible angle.
+
 6. **Factory Fit** (0-10): How well does this idea match autonomous build capabilities?
    - 9-10: CLI tool, MCP server, or Python package. Minimal external deps. Unit-testable.
    - 7-8: API service or small web app. 1-2 external integrations. Standard tech stack.
@@ -77,11 +108,7 @@ Scoring criteria:
    - 3-4: Complex product requiring ongoing data, multiple APIs, or compliance work.
    - 1-2: Enterprise platform, hardware integration, or requires human content creation.
 
-Be calibrated:
-- 7+ is genuinely good
-- 5 is average
-- 3 or below means significant concerns
-- Don't be afraid to give low scores
+Use the FULL 0-10 range based on the anchors above. A boring idea with no timing advantage deserves 2-3 on Why Now. A CLI tool with zero competitors deserves 9-10 on Competition. Do not compress scores into 4-7.
 
 Output ONLY valid JSON, no markdown or explanation."""
 
