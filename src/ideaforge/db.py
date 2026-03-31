@@ -359,8 +359,8 @@ def insert_idea(conn: sqlite3.Connection, idea: Idea) -> int:
         """INSERT INTO ideas
         (title, description, problem_statement, target_audience,
          source_signals, source_subreddits, signal_count,
-         status, synthesized_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+         status, synthesized_at, signal_source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             idea.title,
             idea.description,
@@ -371,6 +371,7 @@ def insert_idea(conn: sqlite3.Connection, idea: Idea) -> int:
             idea.signal_count,
             idea.status.value,
             idea.synthesized_at or datetime.now(timezone.utc).isoformat(),
+            idea.signal_source,
         ),
     )
     conn.commit()

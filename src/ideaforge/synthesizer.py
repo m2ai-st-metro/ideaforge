@@ -103,6 +103,7 @@ def run_synthesis(
                 source_subreddits=raw.get("source_subreddits", []),
                 signal_count=len(raw.get("source_signal_ids", [])),
                 synthesized_at=datetime.now(timezone.utc),
+                signal_source="hackernews",
             )
             insert_idea(conn, idea)
             ideas_created += 1
