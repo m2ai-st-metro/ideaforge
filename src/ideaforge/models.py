@@ -83,6 +83,8 @@ class Idea(BaseModel):
     claimed_by: str | None = None
     claimed_at: str | None = None
     signal_source: str = "unknown"
+    reality_data: dict | None = None
+    strategic_theme: str | None = None
 
 
 class RouteResult(BaseModel):

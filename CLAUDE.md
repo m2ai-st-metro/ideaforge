@@ -35,8 +35,6 @@ ideaforge classify          # Claude + JTBD: route to tool/agent/product/dismiss
 ideaforge classify --force  # Re-classify already-classified ideas
 ideaforge run               # Full pipeline (4 steps)
 ideaforge status            # Pipeline summary + classification breakdown
-ideaforge export <id>       # Export single idea (legacy, no longer used)
-ideaforge export --all      # Export all classified ideas (legacy, no longer used)
 ```
 
 ## Testing

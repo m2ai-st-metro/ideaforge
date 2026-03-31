@@ -401,6 +401,57 @@ def tune_weights_cmd(
         )
 
 
+@app.command(name="reality-check")
+def reality_check_cmd(
+    idea: str = typer.Argument(..., help="Idea description to check against market reality"),
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
+) -> None:
+    """Run a standalone reality check against the idea-reality-mcp API."""
+    _setup_logging(verbose)
+    from ideaforge.reality_check import check_idea_reality
+
+    console.print(f"[bold]Checking market reality for:[/bold] {idea}")
+    console.print("[dim]This may take up to 60s on first call (Render cold start)...[/dim]")
+
+    result = check_idea_reality(title=idea, description="")
+    if result is None:
+        console.print("[red]Reality check failed — API may be unavailable[/red]")
+        raise typer.Exit(1)
+
+    console.print()
+    signal_val = result.get("reality_signal", "?")
+    console.print(f"[bold green]Reality Signal:[/bold green] {signal_val}/100")
+    dup_val = result.get("duplicate_likelihood", "?")
+    console.print(f"[bold]Duplicate Likelihood:[/bold] {dup_val}")
+    trend_val = result.get("trend", "?")
+    console.print(f"[bold]Trend:[/bold] {trend_val}")
+
+    sub_scores = result.get("sub_scores", {})
+    if sub_scores:
+        console.print("\n[bold]Sub-scores:[/bold]")
+        for key, val in sub_scores.items():
+            if val is not None:
+                label = key.replace("_", " ").title()
+                console.print(f"  {label}: {val}/100")
+
+    similars = result.get("top_similars", [])
+    if similars:
+        console.print("\n[bold]Top Competitors:[/bold]")
+        for proj in similars[:5]:
+            name = proj.get("name", "unknown")
+            stars = proj.get("stars", 0)
+            desc = proj.get("description", "")[:80]
+            console.print(f"  [cyan]{name}[/cyan] ({stars} stars) — {desc}")
+
+    pivots = result.get("pivot_hints", [])
+    if pivots:
+        console.print("\n[bold]Pivot Suggestions:[/bold]")
+        for hint in pivots[:3]:
+            console.print(f"  - {hint}")
+
+    console.print(f"\n[dim]Checked at: {result.get('meta', {}).get('checked_at', '?')}[/dim]")
+
+
 @app.command()
 def export(
     idea_id: Optional[int] = typer.Argument(None, help="ID of the idea to export"),

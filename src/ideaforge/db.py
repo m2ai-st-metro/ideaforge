@@ -117,6 +117,8 @@ def init_db(db_path: Path) -> None:
         migrate_add_source_stats(conn)
         migrate_add_build_outcome(conn)
         migrate_add_scoring_weights(conn)
+        migrate_add_reality_data(conn)
+        migrate_add_strategic_theme(conn)
     finally:
         conn.close()
 
@@ -217,6 +219,15 @@ def migrate_add_scoring_weights(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def migrate_add_reality_data(conn: sqlite3.Connection) -> None:
+    """Add reality_data JSON column to ideas table (pre-score market enrichment)."""
+    try:
+        conn.execute("ALTER TABLE ideas ADD COLUMN reality_data TEXT DEFAULT NULL")
+        conn.commit()
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+
+
 def migrate_add_claim_columns(conn: sqlite3.Connection) -> None:
     """Add claimed_by/claimed_at columns used by Metroplex to track idea ownership."""
     for col, dtype in [
@@ -227,6 +238,15 @@ def migrate_add_claim_columns(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {dtype}")
         except sqlite3.OperationalError:
             pass  # Column already exists
+    conn.commit()
+
+
+def migrate_add_strategic_theme(conn: sqlite3.Connection) -> None:
+    """Add strategic_theme column for goal traceability (Paperclip pattern)."""
+    try:
+        conn.execute("ALTER TABLE ideas ADD COLUMN strategic_theme TEXT DEFAULT NULL")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
     conn.commit()
 
 
@@ -406,6 +426,17 @@ def update_idea_scores(
     conn.commit()
 
 
+def update_idea_reality_data(
+    conn: sqlite3.Connection, idea_id: int, reality_data: dict
+) -> None:
+    """Store reality check data for an idea."""
+    conn.execute(
+        "UPDATE ideas SET reality_data = ? WHERE id = ?",
+        (json.dumps(reality_data), idea_id),
+    )
+    conn.commit()
+
+
 def update_idea_exported(
     conn: sqlite3.Connection, idea_id: int, ultra_magnus_id: str | int
 ) -> None:
@@ -455,9 +486,13 @@ def _row_to_idea(row: sqlite3.Row) -> Idea:
         scored_at=row["scored_at"],
         exported_at=row["exported_at"],
         ultra_magnus_id=row["ultra_magnus_id"],
+        strategic_theme=row["strategic_theme"] if "strategic_theme" in row.keys() else None,
         claimed_by=row["claimed_by"],
         claimed_at=row["claimed_at"],
         signal_source=row["signal_source"] if "signal_source" in row.keys() else "unknown",
+        reality_data=(
+            _safe_json_loads(row["reality_data"]) if "reality_data" in row.keys() else None
+        ),
     )
 
 
@@ -479,13 +514,14 @@ def update_idea_classification(
     rationale: str,
     confidence: float,
     struggling_user: str = "",
+    strategic_theme: str | None = None,
 ) -> None:
     """Update an idea with classification results."""
     status = IdeaStatus.DISMISSED if artifact_type == ArtifactType.DISMISS else IdeaStatus.CLASSIFIED
     conn.execute(
         """UPDATE ideas SET
             artifact_type = ?, route_rationale = ?, route_confidence = ?,
-            struggling_user = ?, classified_at = ?, status = ?
+            struggling_user = ?, classified_at = ?, status = ?, strategic_theme = ?
         WHERE id = ?""",
         (
             artifact_type.value,
@@ -494,6 +530,7 @@ def update_idea_classification(
             struggling_user,
             datetime.now(timezone.utc).isoformat(),
             status.value,
+            strategic_theme,
             idea_id,
         ),
     )

@@ -118,6 +118,34 @@ def _get_classifiable_ideas(conn: sqlite3.Connection) -> list[Idea]:
     return [_row_to_idea(row) for row in rows]
 
 
+# Keyword-to-theme mapping for lightweight goal traceability.
+# No LLM call needed — simple pattern match on title + description.
+THEME_KEYWORDS: dict[str, list[str]] = {
+    "developer_tools": ["cli", "linter", "formatter", "debug", "sdk", "api", "devtool", "codebase", "compiler", "ide"],
+    "ai_infrastructure": ["llm", "model", "embedding", "rag", "vector", "agent", "prompt", "fine-tun", "inference", "gpu"],
+    "content_creation": ["blog", "video", "podcast", "social media", "content", "newsletter", "writing", "creator"],
+    "productivity": ["workflow", "automat", "schedule", "task", "notif", "dashboard", "monitor", "track"],
+    "education": ["learn", "course", "tutor", "quiz", "flashcard", "study", "teach", "training"],
+    "automation": ["scraper", "bot", "pipeline", "cron", "webhook", "integration", "sync", "etl"],
+}
+
+
+def infer_strategic_theme(title: str, description: str, artifact_type: str | None = None) -> str:
+    """Infer a strategic theme from idea title and description via keyword matching.
+
+    Returns the best-matching theme, or 'other' if no strong match.
+    """
+    text = f"{title} {description}".lower()
+    scores: dict[str, int] = {}
+    for theme, keywords in THEME_KEYWORDS.items():
+        scores[theme] = sum(1 for kw in keywords if kw in text)
+
+    best = max(scores, key=scores.get)  # type: ignore[arg-type]
+    if scores[best] == 0:
+        return "other"
+    return best
+
+
 def run_classification(
     conn: sqlite3.Connection,
     client: ClaudeClient | None = None,
@@ -171,6 +199,9 @@ def run_classification(
         if route is None:
             continue
 
+        theme = infer_strategic_theme(
+            idea.title, idea.description, route.artifact_type.value
+        )
         update_idea_classification(
             conn,
             idea.id,  # type: ignore[arg-type]
@@ -178,12 +209,14 @@ def run_classification(
             rationale=route.rationale,
             confidence=route.confidence,
             struggling_user=route.struggling_user,
+            strategic_theme=theme,
         )
         classified += 1
         logger.info(
-            "  → %s (confidence: %.0f%%) — %s",
+            "  → %s (confidence: %.0f%%, theme: %s) — %s",
             route.artifact_type.value.upper(),
             route.confidence * 100,
+            theme,
             route.struggling_user,
         )
 
