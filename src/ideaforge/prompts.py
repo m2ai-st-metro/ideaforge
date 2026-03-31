@@ -102,11 +102,12 @@ Scoring dimensions with calibration anchors:
    - 1-2: Dominated by well-funded incumbents or free open-source tools. No defensible angle.
 
 6. **Factory Fit** (0-10): How well does this idea match autonomous build capabilities?
-   - 9-10: CLI tool, MCP server, or Python package. Minimal external deps. Unit-testable.
-   - 7-8: API service or small web app. 1-2 external integrations. Standard tech stack.
-   - 5-6: Full-stack app or multi-service system. Requires frontend + backend + DB.
-   - 3-4: Complex product requiring ongoing data, multiple APIs, or compliance work.
-   - 1-2: Enterprise platform, hardware integration, or requires human content creation.
+   The build pipeline produces Python CLI tools and MCP servers. It CANNOT produce frontends, mobile apps, or multi-service architectures.
+   - 9-10: Python CLI tool, MCP server, or pip package. Minimal external deps. Unit-testable.
+   - 7-8: Python API service (FastAPI/Flask). 1-2 external integrations. Standard stack.
+   - 5-6: Requires a simple web UI or database beyond SQLite. Single deployable unit.
+   - 3-4: Requires React/Vue/frontend framework, multi-service architecture, or non-Python primary stack. CAP AT 4.
+   - 1-2: Mobile app, enterprise platform, hardware integration, or requires human content creation. CAP AT 2.
 
 Use the FULL 0-10 range based on the anchors above. A boring idea with no timing advantage deserves 2-3 on Why Now. A CLI tool with zero competitors deserves 9-10 on Competition. Do not compress scores into 4-7.
 

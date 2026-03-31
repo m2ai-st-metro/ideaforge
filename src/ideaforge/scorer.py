@@ -7,11 +7,68 @@ import sqlite3
 
 from ideaforge.claude_client import ClaudeClient
 from ideaforge.config import SCORE_WEIGHTS
-from ideaforge.db import get_idea_by_id, get_unscored_ideas, update_idea_scores
+from ideaforge.db import (
+    get_idea_by_id,
+    get_unscored_ideas,
+    update_idea_reality_data,
+    update_idea_scores,
+)
 from ideaforge.models import Idea, ScoreDimensions
 from ideaforge.prompts import SCORING_SYSTEM, format_scoring_prompt
+from ideaforge.reality_check import check_idea_reality, format_reality_for_prompt
 
 logger = logging.getLogger(__name__)
+
+
+import re
+
+# Keywords that indicate ideas Metroplex cannot build
+_FRONTEND_PATTERNS = re.compile(
+    r"\b(react|vue|angular|next\.?js|svelte|frontend|front.end|dashboard\s+ui|"
+    r"web\s+app|mobile\s+app|ios|android|flutter|electron|tauri)\b",
+    re.IGNORECASE,
+)
+_MULTISERVICE_PATTERNS = re.compile(
+    r"\b(microservice|multi.service|docker.compose|kubernetes|k8s|"
+    r"separate\s+frontend|separate\s+backend|distributed)\b",
+    re.IGNORECASE,
+)
+_NON_PYTHON_PATTERNS = re.compile(
+    r"\b(java\b|kotlin|swift|c\#|\.net|ruby\s+on\s+rails|php|golang|"
+    r"unity|unreal)\b",
+    re.IGNORECASE,
+)
+
+# Maximum factory_fit score when pattern is detected
+_FACTORY_FIT_CAPS = {
+    "frontend": 4.0,
+    "multiservice": 3.0,
+    "non_python": 5.0,
+}
+
+
+def apply_buildability_cap(scores: ScoreDimensions, idea_text: str) -> ScoreDimensions:
+    """Cap factory_fit based on keyword detection in the idea description.
+
+    The LLM prompt already instructs capping, but this enforces it
+    deterministically as a safety net.
+    """
+    cap = 10.0
+    if _FRONTEND_PATTERNS.search(idea_text):
+        cap = min(cap, _FACTORY_FIT_CAPS["frontend"])
+    if _MULTISERVICE_PATTERNS.search(idea_text):
+        cap = min(cap, _FACTORY_FIT_CAPS["multiservice"])
+    if _NON_PYTHON_PATTERNS.search(idea_text):
+        cap = min(cap, _FACTORY_FIT_CAPS["non_python"])
+
+    if scores.factory_fit > cap:
+        logger.info(
+            "  Buildability cap: factory_fit %.0f -> %.0f (keyword penalty)",
+            scores.factory_fit, cap,
+        )
+        scores.factory_fit = cap
+
+    return scores
 
 
 def compute_weighted_score(scores: ScoreDimensions, weights: dict | None = None) -> float:
@@ -46,8 +103,15 @@ def _get_scoring_weights() -> dict:
         return dict(SCORE_WEIGHTS)
 
 
-def score_idea(client: ClaudeClient, idea: Idea) -> ScoreDimensions | None:
+def score_idea(
+    client: ClaudeClient, idea: Idea, reality_data: dict | None = None
+) -> ScoreDimensions | None:
     """Score a single idea via Claude.
+
+    Args:
+        client: Claude API client.
+        idea: The idea to score.
+        reality_data: Optional market reality data to inject into the prompt.
 
     Returns ScoreDimensions on success, None on failure.
     """
@@ -60,6 +124,11 @@ def score_idea(client: ClaudeClient, idea: Idea) -> ScoreDimensions | None:
         "source_subreddits": idea.source_subreddits,
     }
     user_prompt = format_scoring_prompt(idea_dict)
+
+    # Inject reality data into the prompt when available
+    if reality_data:
+        reality_section = format_reality_for_prompt(reality_data)
+        user_prompt = f"{user_prompt}\n\n{reality_section}"
 
     try:
         result = client.generate_json(SCORING_SYSTEM, user_prompt)
@@ -125,9 +194,21 @@ def run_scoring(
     scored = 0
     for idea in ideas:
         logger.info("Scoring idea #%d: %s", idea.id, idea.title)
-        dimensions = score_idea(client, idea)
+
+        # Pre-score enrichment: get market reality data (non-blocking)
+        reality_data = check_idea_reality(idea.title, idea.description)
+        if reality_data is not None:
+            update_idea_reality_data(conn, idea.id, reality_data)  # type: ignore[arg-type]
+            logger.info("  Reality check: signal=%s, trend=%s",
+                        reality_data.get("reality_signal"), reality_data.get("trend"))
+
+        dimensions = score_idea(client, idea, reality_data=reality_data)
         if dimensions is None:
             continue
+
+        # Apply deterministic buildability cap before weighted average
+        idea_text = f"{idea.title} {idea.description} {idea.problem_statement}"
+        dimensions = apply_buildability_cap(dimensions, idea_text)
 
         weighted = compute_weighted_score(dimensions)
         update_idea_scores(
