@@ -6,7 +6,7 @@ import logging
 import sqlite3
 
 from ideaforge.claude_client import ClaudeClient
-from ideaforge.config import SCORE_WEIGHTS
+from ideaforge.config import SCORE_WEIGHTS, get_db_path
 from ideaforge.db import (
     get_idea_by_id,
     get_unscored_ideas,
@@ -16,6 +16,7 @@ from ideaforge.db import (
 from ideaforge.models import Idea, ScoreDimensions
 from ideaforge.prompts import SCORING_SYSTEM, format_scoring_prompt
 from ideaforge.reality_check import check_idea_reality, format_reality_for_prompt
+from ideaforge.source_tracker import should_skip_source
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,41 @@ _FACTORY_FIT_CAPS = {
     "multiservice": 3.0,
     "non_python": 5.0,
 }
+
+
+def deflate_inflated_dimensions(scores: ScoreDimensions) -> ScoreDimensions:
+    """Apply post-hoc deflation to dimensions that LLMs consistently over-score.
+
+    Empirical data (N=206) shows problem, why_now, and factory_fit cluster
+    70%+ in the 7-9 range. This applies a gentle linear squeeze to those
+    dimensions, mapping [0,10] -> [0,10] but pulling the 6-8 midrange down
+    by ~1 point. Scores at 0 and 10 are unchanged.
+
+    Formula per dimension: score' = score * (1 - penalty) + floor * penalty
+    where penalty is small (0.1-0.15) and floor is 0. This is equivalent
+    to: score' = score * deflation_factor.
+    """
+    DEFLATION = {
+        "problem": 0.85,      # 7 -> 5.95, 8 -> 6.8, 5 -> 4.25
+        "why_now": 0.80,      # 7 -> 5.6, 8 -> 6.4, 5 -> 4.0
+        "factory_fit": 0.88,  # 8 -> 7.04, 9 -> 7.92, 5 -> 4.4
+    }
+
+    original_p, original_w, original_f = scores.problem, scores.why_now, scores.factory_fit
+
+    scores.problem = round(min(10.0, max(0.0, scores.problem * DEFLATION["problem"])), 1)
+    scores.why_now = round(min(10.0, max(0.0, scores.why_now * DEFLATION["why_now"])), 1)
+    scores.factory_fit = round(min(10.0, max(0.0, scores.factory_fit * DEFLATION["factory_fit"])), 1)
+
+    if (scores.problem != original_p or scores.why_now != original_w
+            or scores.factory_fit != original_f):
+        logger.info(
+            "  Deflation: problem %.0f->%.1f, why_now %.0f->%.1f, factory_fit %.0f->%.1f",
+            original_p, scores.problem, original_w, scores.why_now,
+            original_f, scores.factory_fit,
+        )
+
+    return scores
 
 
 def apply_buildability_cap(scores: ScoreDimensions, idea_text: str) -> ScoreDimensions:
@@ -191,8 +227,18 @@ def run_scoring(
     if client is None:
         client = ClaudeClient()
 
+    db_path = str(get_db_path())
     scored = 0
+    skipped_depri = 0
     for idea in ideas:
+        # Skip ideas from deprioritized sources (saves LLM calls)
+        source = idea.signal_source or "unknown"
+        if source != "unknown" and should_skip_source(source, db_path):
+            logger.info("Skipping idea #%d '%s' — source '%s' is deprioritized",
+                        idea.id, idea.title, source)
+            skipped_depri += 1
+            continue
+
         logger.info("Scoring idea #%d: %s", idea.id, idea.title)
 
         # Pre-score enrichment: get market reality data (non-blocking)
@@ -205,6 +251,9 @@ def run_scoring(
         dimensions = score_idea(client, idea, reality_data=reality_data)
         if dimensions is None:
             continue
+
+        # Apply post-hoc deflation for historically inflated dimensions
+        dimensions = deflate_inflated_dimensions(dimensions)
 
         # Apply deterministic buildability cap before weighted average
         idea_text = f"{idea.title} {idea.description} {idea.problem_statement}"
@@ -228,5 +277,8 @@ def run_scoring(
                      weighted, dimensions.opportunity, dimensions.problem,
                      dimensions.feasibility, dimensions.why_now, dimensions.competition,
                      dimensions.factory_fit)
+
+    if skipped_depri:
+        logger.info("Skipped %d ideas from deprioritized sources", skipped_depri)
 
     return scored

@@ -62,11 +62,27 @@ def format_synthesis_prompt(signals: list[dict]) -> str:
 
 SCORING_SYSTEM = """You are an expert evaluator for a solo AI developer's passive income product factory.
 
-This factory autonomously builds and ships developer tools. Score ideas on 6 dimensions, each from 0 to 10. Use the full scale — scores of 1-2 and 9-10 are correct when the anchors below clearly match.
+This factory autonomously builds and ships developer tools. Score ideas on 6 dimensions, each from 0 to 10.
 
-Scoring dimensions with calibration anchors:
+## CALIBRATION TARGETS (CRITICAL)
 
-1. **Opportunity** (0-10): Revenue potential for a solo developer. NOT VC-scale — this is a one-person operation.
+Your scores across many ideas should produce this approximate distribution per dimension:
+- ~15% of ideas score 1-3 (weak)
+- ~35% of ideas score 4-6 (moderate)
+- ~35% of ideas score 7-8 (strong)
+- ~15% of ideas score 9-10 (exceptional)
+
+If you find yourself giving 7+ on most ideas for a dimension, you are INFLATING. Most ideas are average. Be harsh.
+
+## Common inflation traps to AVOID:
+
+- **Problem**: Most ideas address real but MILD inconveniences. A workaround existing means the score is 5 or below, not 7-8. Reserve 7+ for problems where users are actively paying to solve it or publicly frustrated.
+- **Why Now**: Most ideas could have been built 2 years ago. Unless you can name a SPECIFIC technology, platform, or event from the last 12 months that makes this newly possible, the score is 3-5. "AI is growing" is not a timing argument -- score it 4.
+- **Factory Fit**: The pipeline builds Python CLI tools and MCP servers with 5 build iterations. Any idea requiring >3 API integrations, auth flows, real-time data, or complex state management scores 5 or below even if it's Python.
+
+## Scoring dimensions with calibration anchors:
+
+1. **Opportunity** (0-10): Revenue potential for a solo developer. NOT VC-scale -- this is a one-person operation.
    - 9-10: Proven market gap. Users paying $100+/year for inferior alternatives. $100K+/year potential.
    - 7-8: Clear niche with paying customers. $30K-$100K/year. Comparable paid tools exist.
    - 5-6: Moderate demand. Some users would pay, but market is small or unproven. $5K-$30K/year.
@@ -74,11 +90,12 @@ Scoring dimensions with calibration anchors:
    - 1-2: No evidence of willingness to pay. Problem already solved for free or tolerated.
 
 2. **Problem** (0-10): Pain severity, frequency, and workaround quality.
-   - 9-10: Daily pain. No workaround exists. Users actively searching and expressing frustration.
-   - 7-8: Weekly pain. Workarounds exist but are time-consuming, error-prone, or costly.
-   - 5-6: Occasional annoyance. Manual workarounds are adequate but tedious.
-   - 3-4: Minor inconvenience. Current tools mostly work. Nice-to-have, not needed.
-   - 1-2: Not a real problem. Users satisfied with the status quo.
+   - 9-10: Daily pain. No workaround exists. Users actively searching and expressing frustration publicly.
+   - 7-8: Weekly pain. Workarounds exist but cost real money or hours per week. People complain about this.
+   - 5-6: Occasional annoyance. Manual workarounds are adequate. "Would be nice" but not urgent.
+   - 3-4: Minor inconvenience. Current tools mostly work. A slightly better UX, not a real pain point.
+   - 1-2: Not a real problem. Users satisfied with the status quo. Solution looking for a problem.
+   DEFAULT: If you have no evidence of active user pain beyond the idea description itself, score 4-5.
 
 3. **Feasibility** (0-10): Can a solo developer build an MVP in 2-4 weeks?
    - 9-10: Weekend project. Single API, standard patterns, well-documented tech. No external deps.
@@ -87,12 +104,13 @@ Scoring dimensions with calibration anchors:
    - 3-4: 4-8 weeks minimum. Complex architecture, many external deps, or specialized domain knowledge.
    - 1-2: Months of work. Requires infrastructure, compliance, hardware, or team-scale engineering.
 
-4. **Why Now** (0-10): Timing — why this works today and wouldn't have 12 months ago.
+4. **Why Now** (0-10): Timing -- why this works today and wouldn't have 12 months ago.
    - 9-10: New platform/protocol launched < 6 months ago. First-mover window open. Explicit ecosystem gap.
-   - 7-8: Recent tech shift creating new demand. Growing adoption curve. Standards still forming.
-   - 5-6: Trend is established but not yet commoditized. Room for a better solution.
+   - 7-8: Recent tech shift creating new demand. You can name the specific event/launch. Standards still forming.
+   - 5-6: Trend is established but not yet commoditized. Room for a better solution. No specific trigger.
    - 3-4: Market is mature. No timing advantage. Could have been built years ago.
-   - 1-2: Timing is bad — declining ecosystem, deprecated tech, or saturated market.
+   - 1-2: Timing is bad -- declining ecosystem, deprecated tech, or saturated market.
+   DEFAULT: If the idea has no specific recent catalyst, score 3-5. Most developer tool ideas are evergreen, not time-sensitive.
 
 5. **Competition** (0-10): Competitive landscape favorability.
    - 9-10: No direct competitor. Blue ocean. Closest alternatives serve a different audience.
@@ -102,10 +120,10 @@ Scoring dimensions with calibration anchors:
    - 1-2: Dominated by well-funded incumbents or free open-source tools. No defensible angle.
 
 6. **Factory Fit** (0-10): How well does this idea match autonomous build capabilities?
-   The build pipeline produces Python CLI tools and MCP servers. It CANNOT produce frontends, mobile apps, or multi-service architectures.
-   - 9-10: Python CLI tool, MCP server, or pip package. Minimal external deps. Unit-testable.
-   - 7-8: Python API service (FastAPI/Flask). 1-2 external integrations. Standard stack.
-   - 5-6: Requires a simple web UI or database beyond SQLite. Single deployable unit.
+   The build pipeline produces Python CLI tools and MCP servers. It CANNOT produce frontends, mobile apps, or multi-service architectures. It gets EXACTLY 5 build iterations.
+   - 9-10: Pure Python CLI tool or pip package. Zero external APIs. File I/O + stdout only. Unit-testable with no mocks.
+   - 7-8: Python CLI with 1 well-documented API integration (e.g., GitHub API). Standard patterns.
+   - 5-6: Python tool needing 2-3 integrations, OAuth, or moderate state management. Needs careful scoping.
    - 3-4: Requires React/Vue/frontend framework, multi-service architecture, or non-Python primary stack. CAP AT 4.
    - 1-2: Mobile app, enterprise platform, hardware integration, or requires human content creation. CAP AT 2.
 

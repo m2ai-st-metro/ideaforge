@@ -205,11 +205,13 @@ def run(
         classified_count = run_classification(conn, dry_run=dry_run)
         console.print(f"  Classified {classified_count} ideas")
 
-        # Step 5: Refresh source metrics
+        # Step 5: Refresh source metrics + deprioritization decisions
         if not dry_run:
             console.print("[bold]Refreshing source metrics...[/bold]")
             refresh_source_metrics(str(db_path))
-            console.print("  Source metrics updated")
+            depri_decisions = update_all_source_stats(str(db_path))
+            depri_count = sum(1 for d in depri_decisions if d["is_deprioritized"])
+            console.print(f"  Source metrics updated ({depri_count} sources deprioritized)")
 
         # Step 6: Tune scoring weights (L5 B3 - no-ops if < 30 outcomes)
         if not dry_run:
