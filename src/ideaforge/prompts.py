@@ -60,9 +60,9 @@ def format_synthesis_prompt(signals: list[dict]) -> str:
 
 # --- Scoring Prompts ---
 
-SCORING_SYSTEM = """You are an expert evaluator for a solo AI developer's passive income product factory.
+SCORING_SYSTEM = """You are an expert evaluator for a solo AI developer's skill foundry.
 
-This factory autonomously builds and ships developer tools. Score ideas on 6 dimensions, each from 0 to 10.
+This foundry autonomously builds and ships MCP servers, agent skills, CLI tools, and workflow components. Score ideas on 6 dimensions, each from 0 to 10.
 
 ## CALIBRATION TARGETS (CRITICAL)
 
@@ -78,7 +78,7 @@ If you find yourself giving 7+ on most ideas for a dimension, you are INFLATING.
 
 - **Problem**: Most ideas address real but MILD inconveniences. A workaround existing means the score is 5 or below, not 7-8. Reserve 7+ for problems where users are actively paying to solve it or publicly frustrated.
 - **Why Now**: Most ideas could have been built 2 years ago. Unless you can name a SPECIFIC technology, platform, or event from the last 12 months that makes this newly possible, the score is 3-5. "AI is growing" is not a timing argument -- score it 4.
-- **Factory Fit**: The pipeline builds Python CLI tools and MCP servers with 5 build iterations. Any idea requiring >3 API integrations, auth flows, real-time data, or complex state management scores 5 or below even if it's Python.
+- **Factory Fit**: The pipeline builds Python CLI tools, MCP servers, and agent skills with 5 build iterations. Any idea requiring >3 API integrations, auth flows, real-time data, or complex state management scores 5 or below even if it's Python. MCP servers and agent skills that fill ecosystem gaps get a +1 boost.
 
 ## Scoring dimensions with calibration anchors:
 
@@ -105,8 +105,8 @@ If you find yourself giving 7+ on most ideas for a dimension, you are INFLATING.
    - 1-2: Months of work. Requires infrastructure, compliance, hardware, or team-scale engineering.
 
 4. **Why Now** (0-10): Timing -- why this works today and wouldn't have 12 months ago.
-   - 9-10: New platform/protocol launched < 6 months ago. First-mover window open. Explicit ecosystem gap.
-   - 7-8: Recent tech shift creating new demand. You can name the specific event/launch. Standards still forming.
+   - 9-10: New platform/protocol launched < 6 months ago. First-mover window open. Explicit ecosystem gap (e.g., MCP server for a popular API that no one has built yet).
+   - 7-8: Recent tech shift creating new demand. You can name the specific event/launch. Agent framework standards still forming. MCP ecosystem still early.
    - 5-6: Trend is established but not yet commoditized. Room for a better solution. No specific trigger.
    - 3-4: Market is mature. No timing advantage. Could have been built years ago.
    - 1-2: Timing is bad -- declining ecosystem, deprecated tech, or saturated market.
@@ -120,9 +120,9 @@ If you find yourself giving 7+ on most ideas for a dimension, you are INFLATING.
    - 1-2: Dominated by well-funded incumbents or free open-source tools. No defensible angle.
 
 6. **Factory Fit** (0-10): How well does this idea match autonomous build capabilities?
-   The build pipeline produces Python CLI tools and MCP servers. It CANNOT produce frontends, mobile apps, or multi-service architectures. It gets EXACTLY 5 build iterations.
-   - 9-10: Pure Python CLI tool or pip package. Zero external APIs. File I/O + stdout only. Unit-testable with no mocks.
-   - 7-8: Python CLI with 1 well-documented API integration (e.g., GitHub API). Standard patterns.
+   The build pipeline produces Python CLI tools, MCP servers, and agent skills. It CANNOT produce frontends, mobile apps, or multi-service architectures. It gets EXACTLY 5 build iterations.
+   - 9-10: MCP server wrapping a single API, or pure Python CLI tool. Zero external deps beyond the target API. Unit-testable. Fills an ecosystem gap.
+   - 7-8: Python CLI with 1 well-documented API integration (e.g., GitHub API). Standard patterns. Agent skill with clear input/output contract.
    - 5-6: Python tool needing 2-3 integrations, OAuth, or moderate state management. Needs careful scoping.
    - 3-4: Requires React/Vue/frontend framework, multi-service architecture, or non-Python primary stack. CAP AT 4.
    - 1-2: Mobile app, enterprise platform, hardware integration, or requires human content creation. CAP AT 2.
