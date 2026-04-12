@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 
 from openai import OpenAI, OpenAIError
 
@@ -43,35 +44,49 @@ class ClaudeClient:
             ValueError: If the response isn't valid JSON.
             openai.OpenAIError: On API failures.
         """
-        logger.debug("Sending request to %s (max_tokens=%d)", self._model, max_tokens)
+        max_retries = 3
+        last_error = None
 
-        response = self._client.chat.completions.create(
-            model=self._model,
-            max_tokens=max_tokens,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        )
+        for attempt in range(1, max_retries + 1):
+            logger.debug(
+                "Sending request to %s (max_tokens=%d, attempt %d/%d)",
+                self._model, max_tokens, attempt, max_retries,
+            )
 
-        text = response.choices[0].message.content.strip()
-        logger.debug("Response length: %d chars", len(text))
+            response = self._client.chat.completions.create(
+                model=self._model,
+                max_tokens=max_tokens,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
 
-        # Handle markdown code blocks
-        if text.startswith("```"):
-            lines = text.split("\n")
-            # Remove first line (```json or ```) and last line (```)
-            text = "\n".join(lines[1:-1]).strip()
-        elif not text.startswith(("{", "[")):
-            # Claude may prefix JSON with prose — extract the first JSON block
-            import re
-            match = re.search(r'[\{\[][\s\S]*[\}\]]', text)
-            if match:
-                text = match.group(0)
+            text = response.choices[0].message.content.strip()
+            logger.debug("Response length: %d chars", len(text))
 
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError as e:
-            logger.error("Failed to parse LLM response as JSON: %s", e)
-            logger.debug("Raw response: %s", text[:500])
-            raise ValueError(f"LLM returned invalid JSON: {e}") from e
+            # Handle markdown code blocks
+            if text.startswith("```"):
+                lines = text.split("\n")
+                # Remove first line (```json or ```) and last line (```)
+                text = "\n".join(lines[1:-1]).strip()
+            elif not text.startswith(("{", "[")):
+                # LLM may prefix JSON with prose -- extract the first JSON block
+                import re
+                match = re.search(r'[\{\[][\s\S]*[\}\]]', text)
+                if match:
+                    text = match.group(0)
+
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as e:
+                last_error = e
+                logger.warning(
+                    "Attempt %d/%d: LLM returned invalid JSON: %s (raw: %.200s)",
+                    attempt, max_retries, e, text,
+                )
+                if attempt < max_retries:
+                    time.sleep(1)
+
+        logger.error("All %d attempts returned invalid JSON", max_retries)
+        raise ValueError(f"LLM returned invalid JSON after {max_retries} attempts: {last_error}")

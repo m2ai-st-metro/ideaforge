@@ -177,7 +177,7 @@ def score_idea(
         return None
 
     try:
-        return ScoreDimensions(
+        dims = ScoreDimensions(
             opportunity=float(result.get("opportunity", 0)),
             problem=float(result.get("problem", 0)),
             feasibility=float(result.get("feasibility", 0)),
@@ -189,6 +189,27 @@ def score_idea(
     except (ValueError, TypeError) as e:
         logger.error("Failed to parse scores for '%s': %s", idea.title, e)
         return None
+
+    # Reject all-zero dimensions (Nemotron-3 echo/template failure)
+    numeric_dims = [dims.opportunity, dims.problem, dims.feasibility,
+                    dims.why_now, dims.competition, dims.factory_fit]
+    if all(d == 0 for d in numeric_dims):
+        logger.error(
+            "All dimensions are 0 for '%s' -- likely LLM echo failure, rejecting",
+            idea.title,
+        )
+        return None
+
+    # Reject if rationale contains literal template placeholders
+    rationale_str = str(dims.rationale)
+    if "1-2 sentence reasoning" in rationale_str:
+        logger.error(
+            "Rationale contains template placeholder for '%s' -- LLM echoed prompt, rejecting",
+            idea.title,
+        )
+        return None
+
+    return dims
 
 
 def run_scoring(
