@@ -1,0 +1,152 @@
+{
+  "scan_date": "2026-04-13",
+  "repo": "ideaforge",
+  "modules": [
+    {
+      "path": "src/ideaforge/db.py",
+      "darkness_score": 18,
+      "authorship": 25,
+      "decision_trail": 5,
+      "behavioral_contracts": 15,
+      "dependency_awareness": 5,
+      "loc": 607
+    },
+    {
+      "path": "src/ideaforge/cli.py",
+      "darkness_score": 33,
+      "authorship": 25,
+      "decision_trail": 15,
+      "behavioral_contracts": 50,
+      "dependency_awareness": 10,
+      "loc": 497
+    },
+    {
+      "path": "src/ideaforge/source_tracker.py",
+      "darkness_score": 30,
+      "authorship": 35,
+      "decision_trail": 30,
+      "behavioral_contracts": 10,
+      "dependency_awareness": 25,
+      "loc": 422
+    },
+    {
+      "path": "src/ideaforge/scorer.py",
+      "darkness_score": 22,
+      "authorship": 25,
+      "decision_trail": 15,
+      "behavioral_contracts": 15,
+      "dependency_awareness": 10,
+      "loc": 305
+    },
+    {
+      "path": "src/ideaforge/weight_tuner.py",
+      "darkness_score": 30,
+      "authorship": 35,
+      "decision_trail": 25,
+      "behavioral_contracts": 10,
+      "dependency_awareness": 25,
+      "loc": 292
+    },
+    {
+      "path": "src/ideaforge/prompts.py",
+      "darkness_score": 37,
+      "authorship": 25,
+      "decision_trail": 20,
+      "behavioral_contracts": 55,
+      "dependency_awareness": 15,
+      "loc": 249
+    },
+    {
+      "path": "src/ideaforge/classifier.py",
+      "darkness_score": 20,
+      "authorship": 25,
+      "decision_trail": 10,
+      "behavioral_contracts": 10,
+      "dependency_awareness": 10,
+      "loc": 223
+    },
+    {
+      "path": "src/ideaforge/harvester.py",
+      "darkness_score": 22,
+      "authorship": 30,
+      "decision_trail": 5,
+      "behavioral_contracts": 10,
+      "dependency_awareness": 15,
+      "loc": 187
+    },
+    {
+      "path": "src/ideaforge/exporter.py",
+      "darkness_score": 23,
+      "authorship": 30,
+      "decision_trail": 10,
+      "behavioral_contracts": 15,
+      "dependency_awareness": 10,
+      "loc": 144
+    },
+    {
+      "path": "src/ideaforge/config.py",
+      "darkness_score": 30,
+      "authorship": 25,
+      "decision_trail": 10,
+      "behavioral_contracts": 45,
+      "dependency_awareness": 5,
+      "loc": 130
+    },
+    {
+      "path": "src/ideaforge/models.py",
+      "darkness_score": 17,
+      "authorship": 25,
+      "decision_trail": 10,
+      "behavioral_contracts": 5,
+      "dependency_awareness": 5,
+      "loc": 124
+    },
+    {
+      "path": "src/ideaforge/reality_check.py",
+      "darkness_score": 38,
+      "authorship": 40,
+      "decision_trail": 35,
+      "behavioral_contracts": 15,
+      "dependency_awareness": 30,
+      "loc": 121
+    },
+    {
+      "path": "src/ideaforge/synthesizer.py",
+      "darkness_score": 22,
+      "authorship": 25,
+      "decision_trail": 15,
+      "behavioral_contracts": 15,
+      "dependency_awareness": 10,
+      "loc": 119
+    },
+    {
+      "path": "src/ideaforge/claude_client.py",
+      "darkness_score": 37,
+      "authorship": 25,
+      "decision_trail": 20,
+      "behavioral_contracts": 55,
+      "dependency_awareness": 15,
+      "loc": 92
+    },
+    {
+      "path": "scripts/generate_report.py",
+      "darkness_score": 48,
+      "authorship": 35,
+      "decision_trail": 35,
+      "behavioral_contracts": 65,
+      "dependency_awareness": 25,
+      "loc": 369
+    },
+    {
+      "path": "scripts/rescore_all.py",
+      "darkness_score": 48,
+      "authorship": 35,
+      "decision_trail": 35,
+      "behavioral_contracts": 65,
+      "dependency_awareness": 25,
+      "loc": 164
+    }
+  ],
+  "aggregate_score": 29,
+  "threshold": 80
+}
