@@ -8,9 +8,29 @@ Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: H
 - **SQLite** database in `data/ideaforge.db`
 - **HN Algolia API** for signal harvesting (free, no auth)
 - **research-agents/idea-surfacer** writes synthesized ideas directly into `ideaforge.db` via `ideaforge_writer.py` (raw SQL INSERT, status='unscored')
-- **Anthropic SDK** for Claude synthesis, scoring, and classification
+- **DeepInfra Nemotron-3** is the current scoring/classification model via `claude_client.py` (see env section below — the SDK name is Anthropic but traffic is DeepInfra-routed)
 - **Pydantic v2** models for validation
 - **Metroplex** reads `status='classified'` ideas for triage (no export step needed)
+- **idea-reality-mcp** (`reality_check.py`) calls `https://idea-reality-mcp.onrender.com/api/check` for pre-score market enrichment; 60s timeout for Render cold-start; non-blocking on failure
+
+## Module Map
+| Module | Role |
+|--------|------|
+| `harvester.py` | HN Algolia ingestion -> `signals` table |
+| `synthesizer.py` | Signals -> candidate ideas (LLM) |
+| `reality_check.py` | Pre-score enrichment from idea-reality-mcp |
+| `scorer.py` | 5-dimension 0-10 scoring (LLM) + buildability filter |
+| `classifier.py` | JTBD classification -> tool/agent/product/dismiss |
+| `source_tracker.py` | Per-source hit-rate + auto-deprioritization (L5 Phase A) |
+| `weight_tuner.py` | Outcome-informed scoring weight tuning (L5 Phase B3) |
+| `exporter.py` | Legacy export path (Metroplex reads DB directly now) |
+| `db.py` | Schema, migrations, raw sqlite3 access |
+
+See `DATA_CONTRACT.md` for authoritative `ideas` / `signals` schema and `BLUEPRINT.md` for phase history.
+
+## Feedback Loop (L5 Phases A + B3)
+- **Phase A (source_tracker)**: per-source hit-rate tracked; sources below `SOURCE_HIT_RATE_FLOOR` auto-deprioritized. Ratchet only tightens. Guardrails: `SOURCE_MIN_SAMPLES`, `SOURCE_RECOVERY_THRESHOLD`, `SOURCE_MAX_DEPRIORITIZED_FRACTION`.
+- **Phase B3 (weight_tuner)**: once `MIN_SAMPLE_SIZE=30` ideas have `build_outcome`, scoring weights adjust toward configurations that maximize correlation with build success. `MIN_IMPROVEMENT=0.02` gate on weight updates.
 
 ## Signal Sources
 - **HN Algolia** (internal harvest, daily): tech discussions, Ask HN threads, product launches
@@ -37,10 +57,26 @@ ideaforge run               # Full pipeline (4 steps)
 ideaforge status            # Pipeline summary + classification breakdown
 ```
 
+```bash
+python scripts/rescore_all.py        # Re-run scorer across existing ideas (weight-tuner sweeps)
+```
+
+## Environment
+All secrets via `~/.env.shared`. Required: `ANTHROPIC_API_KEY` (actually DeepInfra-routed via `claude_client.py`). Do NOT create a local `.env`.
+
 ## Testing
 ```bash
-pytest tests/ -v        # Run all tests (113+)
-pytest tests/test_classifier.py -v  # Classification tests only
+pytest tests/ -v                                # Full suite (classifier / scorer / synthesizer / harvester / db / reality_check / source_tracker / weight_tuner / source_hitrate / phase6)
+pytest tests/test_classifier.py -v              # Classification tests only
+pytest tests/test_weight_tuner.py -v
+pytest tests/test_source_tracker.py -v
+```
+
+## Quality Gates (run before commit)
+```bash
+ruff check src/
+mypy src/          # strict mode enabled in pyproject.toml
+pytest tests/ -v
 ```
 
 ## Code Patterns
@@ -51,6 +87,9 @@ pytest tests/test_classifier.py -v  # Classification tests only
 - All external calls (HN, Claude) are isolated for easy mocking
 - Score threshold guardrails applied AFTER Claude classification
 - `_row_to_idea()` pattern for SQLite -> Pydantic conversion
+- **Nemotron-3 CoT leakage (~43%)**: scorer/classifier must wrap LLM calls in retry + JSON validation; reasoning text leaks into JSON output. See `claude_client.py` retry loop (commit 532ad9d).
+- `signal_source` must be written on every idea INSERT (not post-hoc) — backfill was applied for legacy ideas in commit 7c38e7b.
+- Buildability filter runs AFTER scoring, BEFORE classification (commit 8b8e65c).
 
 ## Database
 Two tables: `signals` and `ideas` in `data/ideaforge.db`.
