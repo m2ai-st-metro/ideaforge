@@ -112,10 +112,15 @@ def format_reality_for_prompt(data: dict[str, Any]) -> str:
             lines.append(f"    - {hint}")
 
     lines.append(
-        "\nUse this market data to ground your Competition and Opportunity scores. "
-        "High competitor star counts or 'high' duplicate likelihood should lower Competition. "
-        "A 'declining' trend should lower Opportunity and Why Now. "
-        "Low reality_signal (< 30) suggests weak market demand."
+        "\nUse this market data to ground your Competition, Opportunity, and Why Now scores -- "
+        "but treat each signal as a prior to weigh against the idea's specifics, not a hard rule. "
+        "High competitor star counts or 'high' duplicate likelihood are a negative prior on Competition; "
+        "if the competitors serve a different audience or are poorly maintained, you may still score Competition highly. "
+        "A 'declining' trend is a negative prior on Why Now (the macro timing window may be closing) "
+        "but is NOT by itself a reason to lower Opportunity -- a declining category can still contain "
+        "an underserved niche where a solo developer captures real revenue. Score Opportunity from the "
+        "competitor list, reality_signal, and the specific target audience, independent of the trend arrow. "
+        "Low reality_signal (< 30) suggests weak market demand and is a negative prior across all three."
     )
 
     return "\n".join(lines)
