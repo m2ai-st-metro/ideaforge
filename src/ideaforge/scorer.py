@@ -10,12 +10,11 @@ from ideaforge.config import SCORE_WEIGHTS, get_db_path
 from ideaforge.db import (
     get_idea_by_id,
     get_unscored_ideas,
-    update_idea_reality_data,
     update_idea_scores,
 )
 from ideaforge.models import Idea, ScoreDimensions
 from ideaforge.prompts import SCORING_SYSTEM, format_scoring_prompt
-from ideaforge.reality_check import check_idea_reality, format_reality_for_prompt
+from ideaforge.reality_check import format_reality_for_prompt  # used when reality_data passed in directly
 from ideaforge.source_tracker import should_skip_source
 
 logger = logging.getLogger(__name__)
@@ -262,12 +261,14 @@ def run_scoring(
 
         logger.info("Scoring idea #%d: %s", idea.id, idea.title)
 
-        # Pre-score enrichment: get market reality data (non-blocking)
-        reality_data = check_idea_reality(idea.title, idea.description)
-        if reality_data is not None:
-            update_idea_reality_data(conn, idea.id, reality_data)  # type: ignore[arg-type]
-            logger.info("  Reality check: signal=%s, trend=%s",
-                        reality_data.get("reality_signal"), reality_data.get("trend"))
+        # Reality-check disabled 2026-04-15: idea-reality-mcp is orphaned
+        # ultra-magnus-era infra. 4 of 8 sub-score fetchers are 100% dead and
+        # the GitHub-search aggregator floors empty results to 0, producing a
+        # bimodal cluster (78% of ideas in the <30 bucket) that polluted the
+        # scorer prompt rather than grounding it. No active dashboard, no
+        # owner, no remediation path. Module + DB column kept for historical
+        # blobs; new ideas score without reality enrichment.
+        reality_data = None
 
         dimensions = score_idea(client, idea, reality_data=reality_data)
         if dimensions is None:

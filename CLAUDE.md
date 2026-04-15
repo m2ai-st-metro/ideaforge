@@ -11,7 +11,7 @@ Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: H
 - **DeepInfra Nemotron-3** is the current scoring/classification model via `claude_client.py` (see env section below — the SDK name is Anthropic but traffic is DeepInfra-routed)
 - **Pydantic v2** models for validation
 - **Metroplex** reads `status='classified'` ideas for triage (no export step needed)
-- **idea-reality-mcp** (`reality_check.py`) calls `https://idea-reality-mcp.onrender.com/api/check` for pre-score market enrichment; 60s timeout for Render cold-start; non-blocking on failure
+- **idea-reality-mcp DISABLED 2026-04-15** — orphaned ultra-magnus-era service. 4 of 8 sub-score fetchers were 100% dead and the GitHub-search aggregator floored empty results to 0, clustering 78% of ideas in the <30 reality_signal bucket. Call site neutered in `scorer.py:266` (reality_data = None). Module + DB column kept for historical blobs; do not re-enable without rebuilding the upstream service.
 
 ## Module Map
 | Module | Role |
