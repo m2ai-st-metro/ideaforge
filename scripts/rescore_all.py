@@ -1,9 +1,10 @@
 """Re-score all ideas with updated scoring prompt.
 
 Usage:
-    python scripts/rescore_all.py              # Full re-score
-    python scripts/rescore_all.py --dry-run    # Count only, no API calls
-    python scripts/rescore_all.py --limit 5    # Re-score first 5 only
+    python scripts/rescore_all.py                         # Full re-score
+    python scripts/rescore_all.py --dry-run               # Count only, no API calls
+    python scripts/rescore_all.py --limit 5               # Re-score first 5 only
+    python scripts/rescore_all.py --broken-rationale-only # Only ideas with placeholder rationales (pre-532ad9d)
 """
 
 from __future__ import annotations
@@ -28,13 +29,27 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
-def get_all_scored_ideas(conn: sqlite3.Connection) -> list[dict]:
-    """Get ALL ideas that have scores (regardless of status), as dicts."""
-    rows = conn.execute(
+def get_all_scored_ideas(
+    conn: sqlite3.Connection, broken_rationale_only: bool = False
+) -> list[dict]:
+    """Get ideas that have scores, as dicts.
+
+    Args:
+        conn: DB connection.
+        broken_rationale_only: If True, only return ideas whose score_rationale
+            contains the literal prompt placeholder "1-2 sentence reasoning"
+            (pre-532ad9d scoring bug). These ideas have unreliable scores
+            produced before the validation check was added.
+    """
+    query = (
         "SELECT id, title, description, problem_statement, target_audience, "
         "signal_count, source_subreddits, weighted_score "
-        "FROM ideas WHERE weighted_score IS NOT NULL ORDER BY id",
-    ).fetchall()
+        "FROM ideas WHERE weighted_score IS NOT NULL"
+    )
+    if broken_rationale_only:
+        query += " AND score_rationale LIKE '%1-2 sentence reasoning%'"
+    query += " ORDER BY id"
+    rows = conn.execute(query).fetchall()
     results = []
     for row in rows:
         subreddits = row["source_subreddits"]
@@ -61,12 +76,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Re-score all ideas with updated prompt")
     parser.add_argument("--dry-run", action="store_true", help="Count only")
     parser.add_argument("--limit", type=int, default=0, help="Limit number of ideas")
+    parser.add_argument(
+        "--broken-rationale-only",
+        action="store_true",
+        help="Only re-score ideas with placeholder rationales (pre-532ad9d Nemotron-3 bug)",
+    )
     args = parser.parse_args()
 
     db_path = get_db_path()
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
-    ideas = get_all_scored_ideas(conn)
+    ideas = get_all_scored_ideas(conn, broken_rationale_only=args.broken_rationale_only)
 
     if args.limit > 0:
         ideas = ideas[: args.limit]
