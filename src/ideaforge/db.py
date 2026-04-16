@@ -119,6 +119,7 @@ def init_db(db_path: Path) -> None:
         migrate_add_scoring_weights(conn)
         migrate_add_reality_data(conn)
         migrate_add_strategic_theme(conn)
+        migrate_add_capability_gaps(conn)
     finally:
         conn.close()
 
@@ -247,6 +248,32 @@ def migrate_add_strategic_theme(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE ideas ADD COLUMN strategic_theme TEXT DEFAULT NULL")
     except sqlite3.OperationalError:
         pass  # Column already exists
+    conn.commit()
+
+
+def migrate_add_capability_gaps(conn: sqlite3.Connection) -> None:
+    """Create capability_gaps table for orchestrator_reflector post-mortems.
+
+    These are internal build-failure signals from ClaudeClaw, not market ideas.
+    Separated from the ideas table (2026-04-15) to stop them polluting the
+    scoring/classification pipeline.
+    """
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS capability_gaps (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL,
+        problem_statement TEXT DEFAULT '',
+        target_audience TEXT DEFAULT '',
+        source_signals TEXT DEFAULT '[]',
+        signal_source TEXT DEFAULT 'orchestrator_reflector',
+        signal_count INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'raw',
+        created_at TIMESTAMP NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_capability_gaps_status
+        ON capability_gaps(status);
+    """)
     conn.commit()
 
 

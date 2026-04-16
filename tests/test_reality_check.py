@@ -154,7 +154,7 @@ class TestFormatRealityForPrompt:
         assert "DepsHubHQ/depshub" in text
         assert "34 stars" in text
         assert "Focus on Gradle/Maven" in text
-        assert "Competition and Opportunity" in text
+        assert "Competition, Opportunity, and Why Now" in text
 
     def test_empty_data(self) -> None:
         text = format_reality_for_prompt({})
