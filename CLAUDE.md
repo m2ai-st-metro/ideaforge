@@ -25,6 +25,8 @@ Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: H
 | `weight_tuner.py` | Outcome-informed scoring weight tuning (L5 Phase B3) |
 | `exporter.py` | Legacy export path (Metroplex reads DB directly now) |
 | `db.py` | Schema, migrations, raw sqlite3 access |
+| `prompts.py` | LLM system + user prompts for scoring/classification — edit here to retune calibration |
+| `models.py` | Pydantic models for ideas, signals, scores |
 
 See `DATA_CONTRACT.md` for authoritative `ideas` / `signals` schema and `BLUEPRINT.md` for phase history.
 
@@ -109,6 +111,17 @@ Schema managed in `db.py` with `init_db()` and `migrate_add_classification()`.
 - **Report**: `scripts/generate_report.py` generates `data/report.html` (dark theme, self-contained)
 - **Dry run**: `./run-pipeline.sh --dry-run` skips API calls and upload
 - **Install**: See cron/ directory for install commands
+
+## Testing Note
+
+Tests rely on `pythonpath = ["src"]` in `pyproject.toml` — do not run `pytest` from inside `src/` directly (imports break; fixes the recurrence of the bug corrected in commit 89081bd).
+
+## Common Failures
+
+- **Nemotron-3 CoT leak**: LLM reasoning text bleeds into JSON output (~43% of calls). Check `runs.log` for `rejecting` to see retries. Fix path: `claude_client.py` retry loop.
+- **All-zero output**: scorer returns all 0.0 scores when the model times out or returns malformed JSON. Verify via `sqlite3 data/ideaforge.db "SELECT id, title, weighted_score FROM ideas WHERE weighted_score = 0 OR weighted_score IS NULL ORDER BY created_at DESC LIMIT 10;"`.
+- **Template echo**: LLM copies scoring prompt fragments back into the response. Parrot markers in `claude_client.py` catch this; logs show `Template parroting: LLM copied N instruction fragments`.
+- **Source deprioritization ratchet**: once a source drops below `SOURCE_HIT_RATE_FLOOR`, it stays deprioritized (ratchet only tightens). Check `source_tracker.py` state and `SOURCE_RECOVERY_THRESHOLD` before assuming a source is dead.
 
 ## Sky-Lynx Integration
 Sky-Lynx reads this project's SQLite DB directly via `ideaforge_reader.py` (no Python import).
