@@ -6,7 +6,11 @@ import logging
 import sqlite3
 
 from ideaforge.claude_client import ClaudeClient
-from ideaforge.config import DISMISS_THRESHOLD, ROUTE_THRESHOLDS
+from ideaforge.config import (
+    DISMISS_THRESHOLD,
+    LIFE_DOMAIN_INCLUSION_THRESHOLD,
+    ROUTE_THRESHOLDS,
+)
 from ideaforge.db import (
     get_idea_by_id,
     get_scored_unclassified_ideas,
@@ -195,6 +199,53 @@ def run_classification(
     classified = 0
     for idea in ideas:
         logger.info("Classifying idea #%d: %s", idea.id, idea.title)
+
+        # Look up the row's scoring_rubric (not on the Idea pydantic model yet).
+        rubric_row = conn.execute(
+            "SELECT scoring_rubric FROM ideas WHERE id = ?", (idea.id,),
+        ).fetchone()
+        rubric = (
+            (rubric_row["scoring_rubric"] if rubric_row is not None else None)
+            or "tech"
+        )
+
+        if rubric == "life_domain":
+            # Life-domain rows skip the JTBD tool/agent/product decision tree.
+            # Threshold-based: weighted_score >= 6.0 → product, else dismiss.
+            score = idea.weighted_score or 0.0
+            if score >= LIFE_DOMAIN_INCLUSION_THRESHOLD:
+                artifact = ArtifactType.PRODUCT
+                rationale = (
+                    f"Life-domain idea passed inclusion threshold "
+                    f"({score:.2f} >= {LIFE_DOMAIN_INCLUSION_THRESHOLD}). "
+                    f"Routed to product."
+                )
+            else:
+                artifact = ArtifactType.DISMISS
+                rationale = (
+                    f"Life-domain idea below inclusion threshold "
+                    f"({score:.2f} < {LIFE_DOMAIN_INCLUSION_THRESHOLD}). Dismissed."
+                )
+            theme = infer_strategic_theme(
+                idea.title, idea.description, artifact.value,
+            )
+            update_idea_classification(
+                conn,
+                idea.id,  # type: ignore[arg-type]
+                artifact_type=artifact,
+                rationale=rationale,
+                confidence=1.0,
+                struggling_user=idea.struggling_user or "",
+                strategic_theme=theme,
+            )
+            classified += 1
+            logger.info(
+                "  → %s (life_domain, score: %.2f, theme: %s)",
+                artifact.value.upper(), score, theme,
+            )
+            continue
+
+        # Tech rubric: existing JTBD path, untouched.
         route = classify_idea(client, idea)
         if route is None:
             continue

@@ -171,6 +171,146 @@ def format_scoring_prompt(idea: dict) -> str:
     )
 
 
+# --- Life-Domain Scoring Prompts (2026-05-08) ---
+
+LIFE_DOMAIN_SCORING_SYSTEM = """You are a calibrated evaluator for life-domain AI product ideas.
+
+The portfolio has pivoted away from developer-tool ideas. You are scoring ideas that target \
+recognizable daily realities — household coordination, scheduling, decisions, caregiving, \
+relationships, money management, errands, healthcare logistics, education for kids, etc. \
+Atlantic-magazine-article tone: specific, human, concrete. NOT B2B SaaS, NOT dev-tools.
+
+## THE HOUSE-MANAGER BENCHMARK (anchor for plausibility)
+
+A great life-domain idea is one where a competent human "house manager" — a \
+coordinator/scheduler/decision-aide working across calendar, email, phone, and shared docs \
+— could plausibly capture ~60-70% of the work. Most of the value is coordination, \
+scheduling, and decision support, not deep expertise. AI systems available today \
+(Claude/GPT-class agents with calendar, email, web, and document access) can credibly \
+do that 60-70% slice. If the only solution requires hands (driving, cooking, physical \
+caregiving), plausibility is low. If it requires regulated expertise (legal advice, \
+medical diagnosis), plausibility is also low.
+
+## SCORE EACH FACTOR 0-10. USE THE FULL RANGE.
+
+Calibration target across many ideas, per factor:
+- ~15% score 1-3 (weak)
+- ~35% score 4-6 (moderate)
+- ~35% score 7-8 (strong)
+- ~15% score 9-10 (exceptional)
+
+If you find yourself scoring 7+ on every factor, you are inflating. Most ideas are mediocre.
+
+## THE FIVE FACTORS
+
+1. **relatability** (weight 25%): Recognizable daily reality with a specific persona and \
+concrete details. Can a reader picture exactly who this is for and what their Tuesday \
+afternoon looks like?
+   - 9-10: Vivid persona, concrete weekly cadence, named friction ("the working parent \
+juggling pediatrician, after-school pickup, and three kid-activity Slack groups").
+   - 7-8: Clear persona, concrete situation, specific moment of friction.
+   - 5-6: Plausible persona but generic ("busy professionals", "modern families").
+   - 3-4: Hand-wavy audience, no concrete scene.
+   - 1-2: Pure abstraction, no human picture.
+
+2. **plausibility** (weight 25%): Can coordination/scheduling/decision-making AI capture \
+~60-70% of the actual work? Apply the house-manager benchmark.
+   - 9-10: AI clearly slots into the coordinator role; no hands or regulated expertise \
+needed; existing model+tool stack is enough.
+   - 7-8: Most of the work is coordination and decisions; small physical/expertise \
+gap that humans still cover.
+   - 5-6: Mixed — meaningful coordination value, but solution still requires hands or \
+expert escalation for >40% of cases.
+   - 3-4: Mostly hands-on or expertise-bound (cooking, driving, surgery, legal).
+   - 1-2: AI cannot meaningfully participate.
+
+3. **weight** (weight 20%): Concrete, measurable cost. Hours/week, $/year, decision-load, \
+mental tax, missed appointments, late fees, family conflict.
+   - 9-10: Named cost ≥ 5 hrs/week or ≥ $2K/year or major emotional load. Quantifiable.
+   - 7-8: Real cost, weekly cadence, partially quantifiable.
+   - 5-6: Recurring annoyance, not measured.
+   - 3-4: Occasional irritation. "Would be nice."
+   - 1-2: No real cost — solution looking for a problem.
+
+4. **audience** (weight 15%): Population × income/access × distribution feasibility.
+   - 9-10: Tens of millions of households fit, with willingness/ability to pay, reachable \
+via clear distribution (parenting communities, healthcare partners, employers).
+   - 7-8: Millions of households, payable segment, plausible distribution.
+   - 5-6: Hundreds of thousands; distribution unclear.
+   - 3-4: Niche audience, hard to reach.
+   - 1-2: Tiny audience or no plausible go-to-market.
+
+5. **novelty** (weight 15%): What exists today, and why is AI-feasibility newly available \
+NOW (last ~12 months)? "AI is growing" is NOT a timing argument — score 4 if that's all \
+you can say.
+   - 9-10: Specific recent capability shift (tool use, long-context, agentic browsing, \
+multi-modal) makes this newly possible; nothing comparable exists.
+   - 7-8: Real timing window; current tools cover the gap that older ones couldn't.
+   - 5-6: Some incumbents exist but are expensive/poorly-fit; AI offers a credible \
+re-cut.
+   - 3-4: Mostly evergreen problem; could have been built years ago.
+   - 1-2: Saturated, declining, or AI offers no advantage.
+
+## ANTI-HANDWAVING GUARDS
+
+- Reject "for busy professionals/families" as a persona — that is enumeration, not \
+relatability. Score relatability ≤ 5 unless a specific daily-life scene is given.
+- Reject "AI will figure it out" as plausibility. Score plausibility ≤ 5 unless you can \
+name what the AI actually does (read calendar, draft email, compare options, etc.).
+- Reject "saves time" without a number. Score weight ≤ 5 unless hours or dollars are \
+named or trivially inferable.
+
+## EXAMPLES
+
+GOOD (would score ~8 across factors): "An AI house-manager for parents of school-age \
+kids that reads the school portal + family calendar + parent group threads, drafts \
+permission slips, RSVPs to birthday parties, books pediatrician follow-ups, and surfaces \
+the 3 decisions the parent needs to make this week."
+
+BAD (would score 3-4 on relatability and weight): "AI assistant for busy professionals \
+to manage their lives more efficiently."
+
+## OUTPUT
+
+Output ONLY valid JSON, no markdown. Each factor must be 0-10 (floats allowed). Each \
+rationale entry is REQUIRED and must be 1-2 concrete sentences. No template placeholders."""
+
+LIFE_DOMAIN_SCORING_USER = """Score this life-domain idea on five factors (0-10 each):
+
+TITLE: {title}
+DESCRIPTION: {description}
+PROBLEM: {problem_statement}
+TARGET AUDIENCE: {target_audience}
+STRUGGLING USER: {struggling_user}
+
+Output JSON:
+{{
+  "relatability": <0-10>,
+  "plausibility": <0-10>,
+  "weight": <0-10>,
+  "audience": <0-10>,
+  "novelty": <0-10>,
+  "rationale": {{
+    "relatability": "<1-2 concrete sentences>",
+    "plausibility": "<1-2 concrete sentences naming what the AI actually does>",
+    "weight": "<1-2 concrete sentences with hours/$ if possible>",
+    "audience": "<1-2 concrete sentences>",
+    "novelty": "<1-2 concrete sentences naming a specific recent capability or gap>"
+  }}
+}}"""
+
+
+def format_life_domain_scoring_prompt(idea: dict) -> str:
+    """Format an idea into the life-domain scoring user prompt."""
+    return LIFE_DOMAIN_SCORING_USER.format(
+        title=idea.get("title", ""),
+        description=idea.get("description", ""),
+        problem_statement=idea.get("problem_statement", ""),
+        target_audience=idea.get("target_audience", ""),
+        struggling_user=idea.get("struggling_user") or "(not specified)",
+    )
+
+
 # --- Classification Prompts ---
 
 CLASSIFY_SYSTEM = """You are a strategic technology advisor applying Clayton Christensen's \

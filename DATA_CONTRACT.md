@@ -78,8 +78,14 @@ Synthesized product ideas from the full pipeline (harvest → synthesize → sco
 | `ultra_magnus_id` | TEXT | nullable | UM caught_ideas row ID (UUID string) |
 | `claimed_by` | TEXT | nullable | System name claiming the idea (e.g. `metroplex`) |
 | `claimed_at` | TEXT | nullable | ISO-8601 claim timestamp |
+| `relatability_score` | REAL | nullable | 0–10, life-domain rubric only |
+| `plausibility_score` | REAL | nullable | 0–10, life-domain rubric only |
+| `weight_score` | REAL | nullable | 0–10, life-domain rubric only (concrete cost) |
+| `audience_score` | REAL | nullable | 0–10, life-domain rubric only |
+| `novelty_score` | REAL | nullable | 0–10, life-domain rubric only |
+| `scoring_rubric` | TEXT | DEFAULT `'tech'` | Rubric router: `'tech'` or `'life_domain'`. Per-row, immutable. |
 
-**Indexes:** `idx_ideas_status` on `(status)`, `idx_ideas_weighted_score` on `(weighted_score)`
+**Indexes:** `idx_ideas_status` on `(status)`, `idx_ideas_weighted_score` on `(weighted_score)`, `idx_ideas_scoring_rubric` on `(scoring_rubric)`
 
 ## Status Lifecycle
 
@@ -97,21 +103,52 @@ unscored  →  scored  →  classified  →  exported
 
 ## Score Dimensions & Weights
 
-Five dimensions scored 0–10, weighted to produce `weighted_score`:
+Two rubrics share `weighted_score` (0–10 scale, rounded 2 decimals). The
+active rubric for a row is named in `scoring_rubric` and is immutable per
+row. Rubrics are mutually exclusive — `tech` rows leave life-domain columns
+NULL, and vice-versa.
+
+### Tech Rubric (`scoring_rubric = 'tech'`, default)
+
+Six dimensions scored 0–10. Columns: `opportunity_score`, `problem_score`,
+`feasibility_score`, `why_now_score`, `competition_score`, `factory_fit_score`.
 
 | Dimension | Weight | Interpretation |
 |-----------|--------|----------------|
-| opportunity | 25% | Market size and revenue potential |
-| problem | 25% | Pain severity, frequency, emotional intensity |
-| feasibility | 20% | Solo dev MVP feasibility (2–4 weeks) |
-| why_now | 15% | Timing and trend alignment |
-| competition | 15% | Competitive landscape favorability |
+| opportunity | 20% | Market size and revenue potential |
+| problem | 22% | Pain severity, frequency, emotional intensity |
+| feasibility | 18% | Solo dev MVP feasibility (2–4 weeks) |
+| why_now | 13% | Timing and trend alignment |
+| competition | 12% | Competitive landscape favorability |
+| factory_fit | 15% | Match to autonomous build pipeline |
+
+Weights are dynamic (see L5 B3 weight_tuner) but always sum to 1.0, so
+`weighted_score` stays 0–10.
+
+### Life-Domain Rubric (`scoring_rubric = 'life_domain'`, 2026-05-08)
+
+Five factors scored 0–10. Columns: `relatability_score`,
+`plausibility_score`, `weight_score`, `audience_score`, `novelty_score`.
+
+| Factor | Weight | Interpretation |
+|--------|--------|----------------|
+| relatability | 25% | Recognizable daily reality, specific persona, concrete details |
+| plausibility | 25% | Can coordination/scheduling/decision AI capture ~60–70% of work |
+| weight | 20% | Concrete cost (hours/week, $/year, cognitive load) |
+| audience | 15% | Population × income/access × distribution feasibility |
+| novelty | 15% | What exists today, why AI-feasible NOW |
 
 ```
-weighted_score = round(opp*0.25 + prob*0.25 + feas*0.20 + why*0.15 + comp*0.15, 2)
+weighted_score = round(rel*0.25 + plaus*0.25 + weight*0.20 + aud*0.15 + nov*0.15, 2)
 ```
+
+Both rubrics produce a 0–10 `weighted_score`, so Metroplex's
+`ideaforge_reader` (which orders by `weighted_score DESC`) does not need
+rubric-aware logic.
 
 ## Classification Thresholds
+
+**Tech rubric** (legacy JTBD routing):
 
 | Artifact Type | Min Weighted Score |
 |---------------|-------------------|
@@ -121,6 +158,16 @@ weighted_score = round(opp*0.25 + prob*0.25 + feas*0.20 + why*0.15 + comp*0.15, 
 | `dismiss` | < 4.5 |
 
 Score below `DISMISS_THRESHOLD` (4.5) forces dismiss regardless of Claude's classification.
+
+**Life-domain rubric** (threshold-only, no JTBD call):
+
+| Artifact Type | Condition |
+|---------------|-----------|
+| `product` | `weighted_score >= LIFE_DOMAIN_INCLUSION_THRESHOLD` (6.0) |
+| `dismiss` | `weighted_score < 6.0` |
+
+Life-domain rows skip the tool/agent/product decision tree — they default to
+`product` if they pass the threshold, else `dismiss`.
 
 ## Reader Contracts
 
@@ -179,11 +226,14 @@ All migrations in `db.py`, called by `init_db()`, idempotent (catch `Operational
 1. `migrate_add_classification()` — adds artifact_type, route_rationale, route_confidence, struggling_user, classified_at
 2. `migrate_add_claim_columns()` — adds claimed_by, claimed_at
 3. `migrate_fix_ultra_magnus_id_type()` — documents TEXT type for ultra_magnus_id (no-op, SQLite dynamic typing)
+4. `migrate_add_life_domain_scoring()` — adds relatability/plausibility/weight/audience/novelty score columns and the `scoring_rubric` router (default `'tech'`), plus `idx_ideas_scoring_rubric`
 
 ## Stability Guarantees
 
 - Column names and types are stable. New columns may be added; existing columns will not be renamed or removed.
 - Status values are stable. New statuses may be added.
-- Score scale is 0–10. Metroplex scales to 0–100 internally — that scaling is NOT reflected here.
+- Score scale is 0–10 for both rubrics (`tech` and `life_domain`). Metroplex scales to 0–100 internally — that scaling is NOT reflected here.
+- **Per-rubric score columns are append-only.** New rubrics may be added; existing rubric columns will not be reused for different semantics. `relatability_score` will always mean life-domain relatability; `opportunity_score` will always mean tech opportunity.
+- `scoring_rubric` is per-row and immutable once set.
 - Always use `?mode=ro` for read-only consumers.
 - External writers must use `INSERT OR IGNORE` to respect signal_id uniqueness.

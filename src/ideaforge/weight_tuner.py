@@ -117,6 +117,12 @@ def compute_dimension_correlations(db_path: str) -> dict:
     conn = _get_connection(db_path)
     _ensure_tables(conn)
 
+    # PARTIAL INTEGRATION (2026-05-08): scoping the legacy tuner to tech-rubric
+    # rows only. Life-domain ideas use a different score basis (relatability,
+    # plausibility, weight, audience, novelty) that does NOT correlate with the
+    # legacy 6 dims, so feeding them through this tuner would corrupt the
+    # learned weights. A dedicated life-domain tuner is out of scope for this
+    # patch — track as follow-up.
     rows = conn.execute("""
         SELECT opportunity_score, problem_score, feasibility_score,
                why_now_score, competition_score, factory_fit_score,
@@ -124,6 +130,7 @@ def compute_dimension_correlations(db_path: str) -> dict:
         FROM ideas
         WHERE build_outcome IS NOT NULL
         AND opportunity_score IS NOT NULL
+        AND COALESCE(scoring_rubric, 'tech') = 'tech'
     """).fetchall()
     conn.close()
 
@@ -165,6 +172,7 @@ def _compute_weighted_correlation(weights: dict, db_path: str) -> float:
     conn = _get_connection(db_path)
     _ensure_tables(conn)
 
+    # PARTIAL INTEGRATION (2026-05-08): tech-rubric only — see compute_dimension_correlations.
     rows = conn.execute("""
         SELECT opportunity_score, problem_score, feasibility_score,
                why_now_score, competition_score, factory_fit_score,
@@ -172,6 +180,7 @@ def _compute_weighted_correlation(weights: dict, db_path: str) -> float:
         FROM ideas
         WHERE build_outcome IS NOT NULL
         AND opportunity_score IS NOT NULL
+        AND COALESCE(scoring_rubric, 'tech') = 'tech'
     """).fetchall()
     conn.close()
 
@@ -208,9 +217,11 @@ def tune_weights(db_path: str) -> dict | None:
     conn = _get_connection(db_path)
     _ensure_tables(conn)
 
-    # Check sample size
+    # Check sample size — tech rubric only (see compute_dimension_correlations note).
     row = conn.execute(
-        "SELECT COUNT(*) as cnt FROM ideas WHERE build_outcome IS NOT NULL"
+        "SELECT COUNT(*) as cnt FROM ideas "
+        "WHERE build_outcome IS NOT NULL "
+        "AND COALESCE(scoring_rubric, 'tech') = 'tech'"
     ).fetchone()
     sample_size = row["cnt"]
     conn.close()

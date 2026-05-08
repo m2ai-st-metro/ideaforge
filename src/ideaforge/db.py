@@ -120,8 +120,42 @@ def init_db(db_path: Path) -> None:
         migrate_add_reality_data(conn)
         migrate_add_strategic_theme(conn)
         migrate_add_capability_gaps(conn)
+        migrate_add_life_domain_scoring(conn)
     finally:
         conn.close()
+
+
+def migrate_add_life_domain_scoring(conn: sqlite3.Connection) -> None:
+    """Add life-domain scoring columns and the scoring_rubric router (2026-05-08).
+
+    Life-domain rubric scores ideas on relatability/plausibility/weight/audience/novelty
+    (5 factors, 100 points pre-normalize). The legacy 'tech' rubric scores
+    opportunity/problem/feasibility/why_now/competition/factory_fit. Both rubrics
+    write to weighted_score on a 0-10 scale so Metroplex's ideaforge_reader
+    (which orders by weighted_score DESC) keeps working without changes.
+
+    Per-rubric score columns are append-only — see DATA_CONTRACT.md.
+    """
+    for col, dtype in [
+        ("relatability_score", "REAL"),
+        ("plausibility_score", "REAL"),
+        ("weight_score", "REAL"),
+        ("audience_score", "REAL"),
+        ("novelty_score", "REAL"),
+        ("scoring_rubric", "TEXT DEFAULT 'tech'"),
+    ]:
+        try:
+            conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {dtype}")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+    try:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_ideas_scoring_rubric "
+            "ON ideas(scoring_rubric)"
+        )
+    except sqlite3.OperationalError:
+        pass
+    conn.commit()
 
 
 def migrate_add_classification(conn: sqlite3.Connection) -> None:

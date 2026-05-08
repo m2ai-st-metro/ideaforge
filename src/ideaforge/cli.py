@@ -144,20 +144,76 @@ def classify(
 def score(
     idea_id: Optional[int] = typer.Option(None, "--id", help="Score a specific idea"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without saving"),
+    rubric: Optional[str] = typer.Option(
+        None, "--rubric",
+        help="Force a specific rubric: 'tech' or 'life_domain'. "
+             "Default: dispatch per-row by ideas.scoring_rubric.",
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
 ) -> None:
-    """Score unscored ideas on 5 dimensions."""
+    """Score unscored ideas. Routes per-row by ideas.scoring_rubric.
+
+    Tech rubric (legacy): opportunity / problem / feasibility / why_now /
+    competition / factory_fit (6 dims, scorer.py).
+
+    Life-domain rubric (2026-05-08): relatability / plausibility / weight /
+    audience / novelty (5 factors, life_domain_scorer.py).
+    """
     _setup_logging(verbose)
+    from ideaforge.life_domain_scorer import run_life_domain_scoring
     from ideaforge.scorer import run_scoring
+
+    if rubric is not None and rubric not in ("tech", "life_domain"):
+        console.print(f"[red]Unknown rubric '{rubric}'. Use 'tech' or 'life_domain'.[/red]")
+        raise typer.Exit(1)
 
     db_path = get_db_path()
     conn = get_connection(db_path)
     try:
-        count = run_scoring(conn, idea_id=idea_id, dry_run=dry_run)
-        if dry_run:
-            console.print(f"[yellow]Dry run — would score {count} ideas[/yellow]")
+        tech_count = 0
+        life_count = 0
+
+        if rubric == "tech":
+            tech_count = run_scoring(conn, idea_id=idea_id, dry_run=dry_run)
+        elif rubric == "life_domain":
+            life_results = run_life_domain_scoring(
+                conn=conn, idea_id=idea_id, dry_run=dry_run,
+            )
+            life_count = len(life_results)
         else:
-            console.print(f"[green]Scored {count} ideas[/green]")
+            # Auto-dispatch: route per-row by scoring_rubric.
+            if idea_id is not None:
+                row = conn.execute(
+                    "SELECT scoring_rubric FROM ideas WHERE id = ?", (idea_id,),
+                ).fetchone()
+                if row is None:
+                    console.print(f"[red]Idea #{idea_id} not found[/red]")
+                    raise typer.Exit(1)
+                row_rubric = (row["scoring_rubric"] if "scoring_rubric" in row.keys()
+                              else None) or "tech"
+                if row_rubric == "life_domain":
+                    life_count = len(run_life_domain_scoring(
+                        conn=conn, idea_id=idea_id, dry_run=dry_run,
+                    ))
+                else:
+                    tech_count = run_scoring(conn, idea_id=idea_id, dry_run=dry_run)
+            else:
+                # Bulk: run both branches; each filters its own rubric.
+                tech_count = run_scoring(conn, dry_run=dry_run)
+                life_count = len(run_life_domain_scoring(
+                    conn=conn, dry_run=dry_run,
+                ))
+
+        if dry_run:
+            console.print(
+                f"[yellow]Dry run — would score {tech_count} tech ideas, "
+                f"{life_count} life-domain ideas[/yellow]"
+            )
+        else:
+            console.print(
+                f"[green]Scored {tech_count} tech ideas, "
+                f"{life_count} life-domain ideas[/green]"
+            )
     finally:
         conn.close()
 

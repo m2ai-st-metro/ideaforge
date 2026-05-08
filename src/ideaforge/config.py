@@ -111,6 +111,18 @@ SOURCE_MIN_SAMPLES = 30  # Minimum classified ideas before deprioritization kick
 SOURCE_EVAL_WINDOW_DAYS = 30  # Rolling window for hit-rate computation
 SOURCE_MAX_DEPRIORITIZED_FRACTION = 0.50  # Max 50% of sources can be deprioritized at once
 
+# --- Life-Domain Scoring (2026-05-08) ---
+# Five factors, 0-10 each, weights sum to 1.0 → weighted_score stays 0-10.
+# Pivot from dev-tool ideas to human-life-domain ideas. Threshold 6.0 (=60/100).
+LIFE_DOMAIN_WEIGHTS: dict[str, float] = {
+    "relatability": 0.25,
+    "plausibility": 0.25,
+    "weight": 0.20,
+    "audience": 0.15,
+    "novelty": 0.15,
+}
+LIFE_DOMAIN_INCLUSION_THRESHOLD = 6.0  # 60+ on a 0-100 scale, expressed as 0-10
+
 CLASSIFY_KEYWORDS: dict[str, list[str]] = {
     "tool": [
         "automate", "convert", "sync", "extract", "validate", "transform",
