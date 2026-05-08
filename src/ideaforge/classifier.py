@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sqlite3
 
 from ideaforge.claude_client import ClaudeClient
@@ -123,8 +124,9 @@ def _get_classifiable_ideas(conn: sqlite3.Connection) -> list[Idea]:
 
 
 # Keyword-to-theme mapping for lightweight goal traceability.
-# No LLM call needed — simple pattern match on title + description.
-THEME_KEYWORDS: dict[str, list[str]] = {
+# No LLM call needed — word-boundary regex match on title + description.
+# Two parallel taxonomies: tech rubric (legacy) and life_domain rubric (2026-05-08).
+TECH_THEME_KEYWORDS: dict[str, list[str]] = {
     "developer_tools": ["cli", "linter", "formatter", "debug", "sdk", "api", "devtool", "codebase", "compiler", "ide"],
     "ai_infrastructure": ["llm", "model", "embedding", "rag", "vector", "agent", "prompt", "fine-tun", "inference", "gpu"],
     "content_creation": ["blog", "video", "podcast", "social media", "content", "newsletter", "writing", "creator"],
@@ -133,21 +135,64 @@ THEME_KEYWORDS: dict[str, list[str]] = {
     "automation": ["scraper", "bot", "pipeline", "cron", "webhook", "integration", "sync", "etl"],
 }
 
+LIFE_DOMAIN_THEME_KEYWORDS: dict[str, list[str]] = {
+    "caregiving": ["caregiv", "elder", "aging parent", "dementia", "parkinson", "alzheimer", "in-home", "assisted living", "hospice"],
+    "pediatric_care": ["child", "kid", "toddler", "baby", "infant", "newborn", "pediatric", "school-age", "after-school", "daycare"],
+    "healthcare_navigation": ["insurance", "claim", "pharmacy", "prescription", "specialist", "appointment", "referral", "co-pay", "deductible", "ER visit", "EOB"],
+    "chronic_condition": ["chronic", "autoimmune", "diabetes", "fibromyalgia", "arthritis", "long-term", "flare", "remission"],
+    "mental_load": ["overwhelm", "exhausted", "burnout", "decision fatigue", "cognitive load", "juggling", "drowning"],
+    "household_logistics": ["meal plan", "grocery", "household", "errand", "calendar", "bill pay", "chore"],
+    "women_health": ["postpartum", "menopause", "perimenopause", "PCOS", "fertility", "pregnancy", "ovulation"],
+    "family_coordination": ["family", "spouse", "siblings", "shared calendar", "co-parent", "blended"],
+}
 
-def infer_strategic_theme(title: str, description: str, artifact_type: str | None = None) -> str:
-    """Infer a strategic theme from idea title and description via keyword matching.
+# Map scoring_rubric -> theme keyword dict
+_THEME_KEYWORDS_BY_RUBRIC: dict[str, dict[str, list[str]]] = {
+    "tech": TECH_THEME_KEYWORDS,
+    "life_domain": LIFE_DOMAIN_THEME_KEYWORDS,
+}
 
-    Returns the best-matching theme, or 'other' if no strong match.
+# Backwards-compat alias for any caller still importing THEME_KEYWORDS directly.
+THEME_KEYWORDS = TECH_THEME_KEYWORDS
+
+
+def infer_strategic_theme(
+    title: str,
+    description: str,
+    artifact_type: str | None = None,
+    scoring_rubric: str = "tech",
+) -> str:
+    """Infer a strategic theme from idea title and description.
+
+    Routes by `scoring_rubric` to either the tech or life-domain keyword
+    taxonomy. Uses word-boundary regex to avoid substring leaks (e.g. the
+    pre-2026-05-08 bug where "side-effects" matched "ide" -> developer_tools).
+
+    Multi-word keywords (containing space or hyphen) use plain substring match
+    since `\\b` boundaries don't reliably anchor them.
+
+    Returns the best-matching theme, or 'other' if no keyword matches.
     """
     text = f"{title} {description}".lower()
+    keyword_dict = _THEME_KEYWORDS_BY_RUBRIC.get(scoring_rubric, TECH_THEME_KEYWORDS)
     scores: dict[str, int] = {}
-    for theme, keywords in THEME_KEYWORDS.items():
-        scores[theme] = sum(1 for kw in keywords if kw in text)
+    for theme, keywords in keyword_dict.items():
+        scores[theme] = sum(
+            1 for kw in keywords if _keyword_matches(text, kw.lower())
+        )
 
     best = max(scores, key=scores.get)  # type: ignore[arg-type]
     if scores[best] == 0:
         return "other"
     return best
+
+
+def _keyword_matches(text: str, kw: str) -> bool:
+    """Match a keyword in text. Multi-token keywords use substring;
+    single tokens require word boundaries."""
+    if " " in kw or "-" in kw:
+        return kw in text
+    return re.search(rf"\b{re.escape(kw)}\b", text) is not None
 
 
 def run_classification(
@@ -228,6 +273,7 @@ def run_classification(
                 )
             theme = infer_strategic_theme(
                 idea.title, idea.description, artifact.value,
+                scoring_rubric="life_domain",
             )
             update_idea_classification(
                 conn,
@@ -251,7 +297,8 @@ def run_classification(
             continue
 
         theme = infer_strategic_theme(
-            idea.title, idea.description, route.artifact_type.value
+            idea.title, idea.description, route.artifact_type.value,
+            scoring_rubric="tech",
         )
         update_idea_classification(
             conn,
