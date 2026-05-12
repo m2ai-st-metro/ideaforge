@@ -256,14 +256,15 @@ def run_classification(
 
         if rubric == "life_domain":
             # Life-domain rows skip the JTBD tool/agent/product decision tree.
-            # Threshold-based: weighted_score >= 6.0 → product, else dismiss.
+            # Threshold-based: weighted_score >= 6.0 → ccos_agent, else dismiss.
+            # Pivot R2 (2026-05-12): life_domain → CCOS_AGENT (was PRODUCT pre-1.5).
             score = idea.weighted_score or 0.0
             if score >= LIFE_DOMAIN_INCLUSION_THRESHOLD:
-                artifact = ArtifactType.PRODUCT
+                artifact = ArtifactType.CCOS_AGENT
                 rationale = (
                     f"Life-domain idea passed inclusion threshold "
                     f"({score:.2f} >= {LIFE_DOMAIN_INCLUSION_THRESHOLD}). "
-                    f"Routed to product."
+                    f"Routed to ccos_agent."
                 )
             else:
                 artifact = ArtifactType.DISMISS

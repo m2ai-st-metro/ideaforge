@@ -121,8 +121,35 @@ def init_db(db_path: Path) -> None:
         migrate_add_strategic_theme(conn)
         migrate_add_capability_gaps(conn)
         migrate_add_life_domain_scoring(conn)
+        migrate_add_agentic_relief(conn)
     finally:
         conn.close()
+
+
+def migrate_add_agentic_relief(conn: sqlite3.Connection) -> None:
+    """Add agentic_relief + weight_hint columns to ideas (2026-05-12, R-A 1.6).
+
+    Pivot R2 fix: the synthesizer (research-agents/idea-surfacer) packs
+    `agentic_relief` and `weight_hint` into the score_rationale JSON
+    envelope, which the life-domain scorer then overwrites with its
+    5-factor breakdown. The Builder prompt instructs the LLM to anchor
+    on these two fields, but they never reach it. Dedicated columns
+    let the writer persist them once and the reader surface them
+    unchanged — no JSON-envelope contention with the scorer.
+
+    Both columns are nullable so existing rows survive the migration
+    unchanged. The classifier + scorer do not touch them; only the
+    writer writes them and the reader reads them.
+    """
+    for col, dtype in [
+        ("agentic_relief", "TEXT"),
+        ("weight_hint", "TEXT"),
+    ]:
+        try:
+            conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {dtype}")
+        except sqlite3.OperationalError:
+            pass  # Column already exists
+    conn.commit()
 
 
 def migrate_add_life_domain_scoring(conn: sqlite3.Connection) -> None:

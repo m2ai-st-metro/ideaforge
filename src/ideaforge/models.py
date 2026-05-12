@@ -37,10 +37,11 @@ class Signal(BaseModel):
 
 
 class ArtifactType(str, Enum):
-    TOOL = "tool"         # MCP server / deterministic utility
-    AGENT = "agent"       # AI persona with judgment capabilities
-    PRODUCT = "product"   # Digital product (Gumroad)
-    DISMISS = "dismiss"   # Not worth building in any form
+    TOOL = "tool"               # MCP server / deterministic utility (legacy tech rubric)
+    AGENT = "agent"             # AI persona with judgment capabilities (legacy tech rubric)
+    PRODUCT = "product"         # Digital product (legacy tech rubric)
+    CCOS_AGENT = "ccos_agent"   # CCOS agent — the only artifact type under the life_domain rubric
+    DISMISS = "dismiss"         # Not worth building in any form
 
 
 class IdeaStatus(str, Enum):
@@ -85,6 +86,11 @@ class Idea(BaseModel):
     signal_source: str = "unknown"
     reality_data: dict | None = None
     strategic_theme: str | None = None
+    # R-A 1.6 (2026-05-12): the synthesizer packs these, the scorer leaves
+    # them alone, and the Builder anchors on them. Dedicated columns
+    # replace the prior score_rationale JSON-envelope shuttle (R2 RED).
+    agentic_relief: str | None = None
+    weight_hint: str | None = None
 
 
 class RouteResult(BaseModel):
