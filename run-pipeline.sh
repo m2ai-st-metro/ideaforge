@@ -2,7 +2,10 @@
 # IdeaForge Pipeline Runner
 #
 # Runs the full IdeaForge pipeline:
-# 1. harvest -> synthesize -> score -> classify
+# 1. harvest -> score -> classify
+#    (the HN-Algolia synthesize step was retired 2026-05-12 — CLEANUP-A
+#    Scope 4. Ideas now arrive via research-agents/idea-surfacer writing
+#    directly into ideaforge.db with status='unscored'.)
 # 2. Generate HTML report
 # 3. Upload report to Google Drive via rclone
 #
@@ -56,7 +59,7 @@ source .venv/bin/activate
 
 # --- Step 1: Run full pipeline ---
 echo ""
-echo ">>> Step 1: IdeaForge Pipeline (harvest -> synthesize -> score -> classify)"
+echo ">>> Step 1: IdeaForge Pipeline (harvest -> score -> classify)"
 echo "------------------------------------------------------------"
 if [[ "$DRY_RUN" == true ]]; then
     echo "$LOG_PREFIX [DRY RUN] Skipping pipeline API calls"

@@ -18,8 +18,8 @@ ideaforge run
 
 # Individual steps
 ideaforge harvest
-ideaforge synthesize
 ideaforge score
+ideaforge classify
 ideaforge status
 ideaforge export <id>
 ```
@@ -37,7 +37,7 @@ mypy src/
 ```
 
 ## Environment
-Requires `ANTHROPIC_API_KEY` in `.env` or environment for synthesize/score commands.
+Requires `ANTHROPIC_API_KEY` in `.env` or environment for score/classify commands.
 Reddit harvesting needs no credentials.
 
 ## File Layout

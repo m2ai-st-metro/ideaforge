@@ -95,27 +95,6 @@ def harvest_cmd(
 
 
 @app.command()
-def synthesize(
-    dry_run: bool = typer.Option(False, "--dry-run", help="Preview without saving"),
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
-) -> None:
-    """Synthesize product ideas from unprocessed signals."""
-    _setup_logging(verbose)
-    from ideaforge.synthesizer import run_synthesis
-
-    db_path = get_db_path()
-    conn = get_connection(db_path)
-    try:
-        count = run_synthesis(conn, dry_run=dry_run)
-        if dry_run:
-            console.print(f"[yellow]Dry run — would process signals into ideas[/yellow]")
-        else:
-            console.print(f"[green]Synthesized {count} new ideas[/green]")
-    finally:
-        conn.close()
-
-
-@app.command()
 def classify(
     idea_id: Optional[int] = typer.Option(None, "--id", help="Classify a specific idea"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without saving"),
@@ -223,18 +202,22 @@ def run(
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview all steps without saving"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
 ) -> None:
-    """Run full pipeline: harvest + synthesize + score + classify."""
+    """Run full pipeline: harvest + score + classify.
+
+    The HN-Algolia synthesize step was retired 2026-05-12 (CLEANUP-A
+    Scope 4). New ideas now arrive via research-agents/idea-surfacer
+    writing directly into ideaforge.db with status='unscored'.
+    """
     _setup_logging(verbose)
     from ideaforge.classifier import run_classification
     from ideaforge.scorer import run_scoring
-    from ideaforge.synthesizer import run_synthesis
 
     db_path = get_db_path()
     start_time = time.monotonic()
     inserted = 0
 
     # Step 1: Harvest
-    console.print("[bold]Step 1/4: Harvesting signals...[/bold]")
+    console.print("[bold]Step 1/3: Harvesting signals...[/bold]")
     signals = harvest()
     console.print(f"  Found {len(signals)} signals")
 
@@ -246,22 +229,17 @@ def run(
             inserted = insert_signals(conn, signals)
             console.print(f"  Inserted {inserted} new signals")
 
-        # Step 2: Synthesize
-        console.print("[bold]Step 2/4: Synthesizing ideas...[/bold]")
-        idea_count = run_synthesis(conn, dry_run=dry_run)
-        console.print(f"  Created {idea_count} new ideas")
-
-        # Step 3: Score
-        console.print("[bold]Step 3/4: Scoring ideas...[/bold]")
+        # Step 2: Score (ideas now arrive via research-agents writer, status='unscored')
+        console.print("[bold]Step 2/3: Scoring ideas...[/bold]")
         scored_count = run_scoring(conn, dry_run=dry_run)
         console.print(f"  Scored {scored_count} ideas")
 
-        # Step 4: Classify
-        console.print("[bold]Step 4/4: Classifying ideas...[/bold]")
+        # Step 3: Classify
+        console.print("[bold]Step 3/3: Classifying ideas...[/bold]")
         classified_count = run_classification(conn, dry_run=dry_run)
         console.print(f"  Classified {classified_count} ideas")
 
-        # Step 5: Refresh source metrics + deprioritization decisions
+        # Step 4: Refresh source metrics + deprioritization decisions
         if not dry_run:
             console.print("[bold]Refreshing source metrics...[/bold]")
             refresh_source_metrics(str(db_path))
@@ -269,7 +247,7 @@ def run(
             depri_count = sum(1 for d in depri_decisions if d["is_deprioritized"])
             console.print(f"  Source metrics updated ({depri_count} sources deprioritized)")
 
-        # Step 6: Tune scoring weights (L5 B3 - no-ops if < 30 outcomes)
+        # Step 5: Tune scoring weights (L5 B3 - no-ops if < 30 outcomes)
         if not dry_run:
             from ideaforge.weight_tuner import tune_weights as _tune
             new_weights = _tune(str(db_path))
@@ -286,7 +264,6 @@ def run(
                 duration=time.monotonic() - start_time,
                 signals_found=len(signals),
                 signals_inserted=inserted,
-                ideas_synthesized=idea_count,
                 ideas_scored=scored_count,
                 ideas_classified=classified_count,
             )

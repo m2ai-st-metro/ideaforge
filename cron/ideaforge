@@ -10,5 +10,5 @@
 # Idea-surfacer runs Saturday 11 PM UTC. Its ideas get scored on the
 # next daily IdeaForge run (Sunday 6 AM UTC).
 
-# Daily at 6 AM UTC: full pipeline (harvest + synthesize + score + classify)
+# Daily at 6 AM UTC: full pipeline (harvest + score + classify)
 # 2026-05-08 DISABLED (tech-idea ingestion kill, Option A): 0 6 * * * apexaipc /home/apexaipc/projects/ideaforge/run-pipeline.sh >> /var/log/ideaforge/pipeline.log 2>&1

@@ -1,7 +1,7 @@
 # IdeaForge - Project CLAUDE.md
 
 ## What This Is
-Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: HN Algolia signals (harvested internally) and research-agents idea-surfacer (writes directly to ideaforge.db). Uses Claude to score ideas on 5 dimensions, classifies them using JTBD framework, then feeds Metroplex for triage and build dispatch.
+Unified idea intake for the ST Metro pipeline. Ideas arrive from research-agents/idea-surfacer (writes directly to ideaforge.db with status='unscored'). Uses Claude to score ideas on 5 dimensions, classifies them using JTBD framework, then feeds Metroplex for triage and build dispatch. The HN-Algolia synthesize step was retired 2026-05-12 (CLEANUP-A Scope 4); the harvester + signals table remain orphan and may be removed in a later cleanup.
 
 ## Architecture
 - **CLI tool** built with Typer, Rich for output
@@ -16,8 +16,7 @@ Unified idea intake for the ST Metro pipeline. Ingests ideas from two sources: H
 ## Module Map
 | Module | Role |
 |--------|------|
-| `harvester.py` | HN Algolia ingestion -> `signals` table |
-| `synthesizer.py` | Signals -> candidate ideas (LLM) |
+| `harvester.py` | HN Algolia ingestion -> `signals` table (orphan post-CLEANUP-A Scope 4; no consumer) |
 | `reality_check.py` | Pre-score enrichment from idea-reality-mcp |
 | `scorer.py` | 5-dimension 0-10 scoring (LLM) + buildability filter |
 | `classifier.py` | JTBD classification -> tool/agent/product/dismiss |
@@ -35,27 +34,22 @@ See `DATA_CONTRACT.md` for authoritative `ideas` / `signals` schema and `BLUEPRI
 - **Phase B3 (weight_tuner)**: once `MIN_SAMPLE_SIZE=30` ideas have `build_outcome`, scoring weights adjust toward configurations that maximize correlation with build success. `MIN_IMPROVEMENT=0.02` gate on weight updates.
 
 ## Signal Sources
-- **HN Algolia** (internal harvest, daily): tech discussions, Ask HN threads, product launches
 - **research-agents/idea-surfacer** (external writer, daily 11 PM UTC): synthesizes recent research signals into 0-3 project ideas, writes directly to ideaforge.db with status='unscored'
+- **HN Algolia** *(retired 2026-05-12 — CLEANUP-A Scope 4)*: the HN harvester still runs as a no-op signal sink, but the synthesize step that turned signals into ideas is gone. The `signals` table is orphan.
 
 ## Pipeline
 ```
-HN Algolia ──────────────> harvest -> synthesize -> score -> classify
-                                                               |
-research-agents/idea-surfacer -> ideaforge.db (status=unscored) -> score -> classify
-                                                               |
-                                                        Metroplex triage (reads status='classified')
+research-agents/idea-surfacer -> ideaforge.db (status=unscored) -> score -> classify -> Metroplex triage
 ```
 
 ## Key Commands
 ```bash
 ideaforge init              # Create database
-ideaforge harvest           # Harvest HN signals
-ideaforge synthesize        # Claude: signals -> ideas
+ideaforge harvest           # Harvest HN signals (orphan — signals are no longer synthesized into ideas)
 ideaforge score             # Claude: score ideas 0-10
 ideaforge classify          # Claude + JTBD: route to tool/agent/product/dismiss
 ideaforge classify --force  # Re-classify already-classified ideas
-ideaforge run               # Full pipeline (4 steps)
+ideaforge run               # Full pipeline (harvest + score + classify)
 ideaforge status            # Pipeline summary + classification breakdown
 ```
 
@@ -68,7 +62,7 @@ All secrets via `~/.env.shared`. Required: `ANTHROPIC_API_KEY` (actually DeepInf
 
 ## Testing
 ```bash
-pytest tests/ -v                                # Full suite (classifier / scorer / synthesizer / harvester / db / reality_check / source_tracker / weight_tuner / source_hitrate / phase6)
+pytest tests/ -v                                # Full suite (classifier / scorer / harvester / db / reality_check / source_tracker / weight_tuner / source_hitrate / phase6)
 pytest tests/test_classifier.py -v              # Classification tests only
 pytest tests/test_weight_tuner.py -v
 pytest tests/test_source_tracker.py -v

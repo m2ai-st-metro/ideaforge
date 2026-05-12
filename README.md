@@ -1,16 +1,20 @@
 # IdeaForge
 
-Automated startup idea discovery from Hacker News signals. Harvests community pain points, synthesizes product ideas with Claude, scores them on 5 dimensions, and classifies them into artifact types using the JTBD framework.
+Automated startup idea discovery. Ingests ideas (from research-agents/idea-surfacer), scores them on 5 dimensions, and classifies them into artifact types using the JTBD framework.
 
 ## Pipeline
 
 ```
-ideaforge harvest     ->  HN Algolia API   ->  signals table
-ideaforge synthesize  ->  Claude           ->  ideas table
-ideaforge score       ->  Claude           ->  scored ideas
-ideaforge classify    ->  Claude + JTBD    ->  tool / agent / product / dismiss
-ideaforge export <id> ->  ultra-magnus caught_ideas.db
+research-agents/idea-surfacer -> ideas table (status='unscored')
+ideaforge score               -> Claude           -> scored ideas
+ideaforge classify            -> Claude + JTBD    -> tool / agent / product / dismiss
+ideaforge export <id>         -> ultra-magnus caught_ideas.db
 ```
+
+The HN-Algolia `synthesize` step was retired 2026-05-12 (CLEANUP-A
+Scope 4); `ideaforge harvest` still ingests HN signals into the
+`signals` table as an orphan side-channel, but they are no longer
+turned into ideas.
 
 ## Setup
 
@@ -29,14 +33,13 @@ cp .env.example .env
 # Initialize database
 ideaforge init
 
-# Full pipeline (harvest + synthesize + score + classify)
+# Full pipeline (harvest + score + classify)
 ideaforge run
 
 # Individual steps
-ideaforge harvest                  # Harvest HN signals
+ideaforge harvest                  # Harvest HN signals (orphan post-2026-05-12)
 ideaforge harvest --query "wish there was"  # Single search query
 ideaforge harvest --dry-run        # Preview without saving
-ideaforge synthesize               # Generate ideas from signals
 ideaforge score                    # Score all unscored ideas
 ideaforge score --id 3             # Score specific idea
 ideaforge classify                 # Classify scored ideas
@@ -82,6 +85,6 @@ pytest tests/ -v
 
 - **Python 3.11+** with Typer CLI, Pydantic v2, Rich output
 - **httpx** for HN Algolia API (sync)
-- **Anthropic SDK** for Claude synthesis, scoring, and classification
+- **Anthropic SDK** for Claude scoring and classification
 - **SQLite** for signal and idea storage
 - Feeds into **ultra-magnus** for the idea-to-project pipeline

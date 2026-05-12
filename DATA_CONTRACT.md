@@ -199,8 +199,8 @@ Life-domain rows skip the tool/agent/product decision tree — they default to
 
 ### IdeaForge Core (internal)
 
-- **Harvester** (`harvester.py`): Inserts signals with `processed=0`. Uses `INSERT OR IGNORE` on unique `signal_id`.
-- **Synthesizer** (`synthesizer.py`): Marks signals `processed=1`, inserts ideas with `status='unscored'`. Each run creates a unique `batch_id` (UUID hex, 8 chars).
+- **Harvester** (`harvester.py`): Inserts signals with `processed=0`. Uses `INSERT OR IGNORE` on unique `signal_id`. *(Orphan post-CLEANUP-A Scope 4 2026-05-12 — signals are no longer consumed.)*
+- **Synthesizer** *(retired 2026-05-12 — CLEANUP-A Scope 4)*: previously marked signals `processed=1` and inserted ideas with `status='unscored'`. Replaced by research-agents/idea-surfacer writing ideas directly.
 - **Scorer** (`scorer.py`): Updates idea scores, sets `status='scored'`.
 - **Classifier** (`classifier.py`): Sets `artifact_type`, `route_confidence`, `route_rationale`, `struggling_user`, `classified_at`, `status='classified'` or `'dismissed'`.
 
