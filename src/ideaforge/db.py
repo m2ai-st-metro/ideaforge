@@ -467,9 +467,20 @@ def insert_idea(conn: sqlite3.Connection, idea: Idea) -> int:
 
 
 def get_unscored_ideas(conn: sqlite3.Connection) -> list[Idea]:
-    """Get ideas that haven't been scored yet."""
+    """Get unscored ideas for the legacy tech rubric.
+
+    Excludes ``scoring_rubric = 'life_domain'`` rows so the tech scorer
+    does not steal life-domain rows from ``life_domain_scorer``. Mirrors
+    the rubric filter already present in
+    ``life_domain_scorer._get_unscored_life_domain_ideas`` (sibling pattern).
+    NULL rubric is treated as legacy 'tech' (back-compat with rows that
+    predate the 2026-05-08 ``scoring_rubric`` column migration).
+    """
     rows = conn.execute(
-        "SELECT * FROM ideas WHERE status = ? ORDER BY signal_count DESC",
+        "SELECT * FROM ideas "
+        "WHERE status = ? "
+        "  AND (scoring_rubric IS NULL OR scoring_rubric != 'life_domain') "
+        "ORDER BY signal_count DESC",
         (IdeaStatus.UNSCORED.value,),
     ).fetchall()
     return [_row_to_idea(row) for row in rows]
