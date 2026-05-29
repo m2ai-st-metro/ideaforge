@@ -487,44 +487,5 @@ def reality_check_cmd(
     console.print(f"\n[dim]Checked at: {result.get('meta', {}).get('checked_at', '?')}[/dim]")
 
 
-@app.command()
-def export(
-    idea_id: Optional[int] = typer.Argument(None, help="ID of the idea to export"),
-    all_ideas: bool = typer.Option(False, "--all", help="Export all classified ideas"),
-    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose logging"),
-) -> None:
-    """Export idea(s) to ultra-magnus caught_ideas.db."""
-    _setup_logging(verbose)
-    from ideaforge.db import get_classified_ideas
-    from ideaforge.exporter import export_idea
-
-    if not idea_id and not all_ideas:
-        console.print("[red]Provide an idea ID or use --all[/red]")
-        raise typer.Exit(1)
-
-    db_path = get_db_path()
-    conn = get_connection(db_path)
-    try:
-        if all_ideas:
-            ideas = get_classified_ideas(conn)
-            if not ideas:
-                console.print("[yellow]No classified ideas to export[/yellow]")
-                return
-            exported = 0
-            for idea in ideas:
-                try:
-                    um_id = export_idea(conn, idea.id)  # type: ignore[arg-type]
-                    console.print(f"  [green]#{idea.id} {idea.title[:40]} → UM #{um_id}[/green]")
-                    exported += 1
-                except ValueError as e:
-                    console.print(f"  [dim]#{idea.id} skipped: {e}[/dim]")
-            console.print(f"[green bold]Exported {exported}/{len(ideas)} ideas to ultra-magnus[/green bold]")
-        else:
-            export_idea(conn, idea_id)  # type: ignore[arg-type]
-            console.print(f"[green]Idea #{idea_id} exported to ultra-magnus[/green]")
-    finally:
-        conn.close()
-
-
 if __name__ == "__main__":
     app()

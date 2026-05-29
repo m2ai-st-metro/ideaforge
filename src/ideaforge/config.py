@@ -18,14 +18,6 @@ def get_db_path() -> Path:
     return DEFAULT_DB_PATH
 
 
-def get_ultra_magnus_db_path() -> Path | None:
-    """Return ultra-magnus DB path if configured."""
-    env_path = os.environ.get("ULTRA_MAGNUS_DB_PATH")
-    if env_path:
-        return Path(env_path).expanduser().resolve()
-    return None
-
-
 # --- Hacker News ---
 # Each query is searched via HN Algolia API (search_by_date).
 # These target the same signal types as the old Reddit keywords but
