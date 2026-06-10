@@ -9,6 +9,18 @@ import soundwave_hunt as H
 LIVE = H.DEFAULT_IDEAFORGE_DB
 
 
+# Deterministic fixture seeded into every temp DB. Tests MUST NOT depend on live
+# interest_topics state: real hunts put the seeded topics on cooldown, which used to
+# make get_hunt_targets() return 0 and the tests fail spuriously (an IndexError on
+# `[0]`). The clone still inherits the live SCHEMA (so schema drift is caught); only
+# the DATA is replaced with a known fixture of two due (last_hunted_at=NULL) AGI topics.
+_FIXTURE = [
+    # (topic, theme, weight, hunt, last_hunted_at)
+    ("Path to AGI: timelines & trajectory", "agi-trajectory", 1.0, 1, None),
+    ("AI building AI: recursive self-improvement", "agi-trajectory", 1.0, 1, None),
+]
+
+
 def _temp_db():
     # sqlite backup API, NOT shutil.copy: the live DB is in WAL mode, so a file copy of
     # just the .db misses tables/rows still in the -wal file. backup() clones consistently.
@@ -17,6 +29,17 @@ def _temp_db():
     with dst:
         src.backup(dst)
     src.close(); dst.close()
+    # Replace live rows with the deterministic fixture so tests are hermetic.
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute("DELETE FROM interest_topics")
+        conn.executemany(
+            """INSERT INTO interest_topics
+                 (topic, theme, weight, hunt, last_hunted_at, action_history)
+               VALUES (?, ?, ?, ?, ?, '[]')""",
+            _FIXTURE,
+        )
+    conn.close()
     return path
 
 
